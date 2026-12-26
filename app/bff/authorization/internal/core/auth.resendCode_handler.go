@@ -24,6 +24,8 @@ import (
 	"github.com/teamgram/proto/mtproto"
 	"github.com/teamgram/teamgram-server/app/bff/authorization/internal/logic"
 	"github.com/teamgram/teamgram-server/app/bff/authorization/model"
+
+	"google.golang.org/grpc/status"
 )
 
 /*
@@ -133,6 +135,23 @@ func (c *AuthorizationCore) AuthResendCode(in *mtproto.TLAuthResendCode) (*mtpro
 			//	return
 			//}
 
+			if strings.Contains(phoneNumber, "@") {
+				extraData, err2 := c.svcCtx.AuthLogic.VerifyCodeInterface.SendSmsVerifyCode(
+					c.ctx,
+					phoneNumber,
+					codeData2.PhoneCode,
+					codeData2.PhoneCodeHash)
+				if err2 != nil {
+					c.Logger.Errorf("send email code to %s error: %v", phoneNumber, err2)
+					return status.Error(mtproto.ErrInternal, "send code failed")
+				}
+				codeData2.SentCodeType = model.SentCodeTypeEmailCode
+				codeData2.NextCodeType = model.CodeTypeSms
+				codeData2.State = model.CodeStateSent
+				codeData2.PhoneCodeExtraData = extraData
+				return nil
+			}
+
 			// 400	SMS_CODE_CREATE_FAILED	An error occurred while creating the SMS code
 			extraData, err2 := c.svcCtx.AuthLogic.VerifyCodeInterface.SendSmsVerifyCode(c.ctx, phoneNumber, codeData2.PhoneCode, codeData2.PhoneCodeHash)
 			if err2 != nil {
@@ -140,11 +159,7 @@ func (c *AuthorizationCore) AuthResendCode(in *mtproto.TLAuthResendCode) (*mtpro
 				return err2
 			}
 
-			if strings.Contains(phoneNumber, "@") {
-				codeData2.SentCodeType = model.SentCodeTypeEmailCode
-			} else {
-				codeData2.SentCodeType = model.SentCodeTypeSms
-			}
+			codeData2.SentCodeType = model.SentCodeTypeSms
 			codeData2.NextCodeType = model.CodeTypeSms
 			codeData2.State = model.CodeStateSent
 			codeData2.PhoneCodeExtraData = extraData

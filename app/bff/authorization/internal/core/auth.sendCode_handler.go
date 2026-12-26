@@ -327,16 +327,17 @@ func (c *AuthorizationCore) authSendCode(authKeyId, sessionId int64, request *mt
 				return nil
 			}
 
-			// Email login: always deliver the verification code by email.
+			// Email login: send the verification code synchronously and report a
+			// clear 500 error when delivery fails.
 			if strings.Contains(phoneNumber, "@") {
 				extraData, err2 := c.svcCtx.AuthLogic.VerifyCodeInterface.SendSmsVerifyCode(
-					context.Background(),
+					c.ctx,
 					phoneNumber,
 					codeData2.PhoneCode,
 					codeData2.PhoneCodeHash)
 				if err2 != nil {
-					c.Logger.Errorf("send email code error: %v", err2)
-					return err2
+					c.Logger.Errorf("send email code to %s error: %v", phoneNumber, err2)
+					return status.Error(mtproto.ErrInternal, "send code failed")
 				}
 				codeData2.SentCodeType = model.SentCodeTypeEmailCode
 				codeData2.NextCodeType = model.CodeTypeSms

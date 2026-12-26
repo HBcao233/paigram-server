@@ -166,10 +166,17 @@ func sendMailWithTimeout(addr, host, username, password, from, to string, messag
 			}
 		}
 	}
-	if ok, _ := client.Extension("AUTH"); !ok {
+	authExt, ok := client.Extension("AUTH")
+	if !ok {
 		return fmt.Errorf("smtp server does not support AUTH")
 	}
-	if err := client.Auth(smtp.PlainAuth("", username, password, host)); err != nil {
+	var auth smtp.Auth
+	if strings.Contains(strings.ToUpper(authExt), "LOGIN") {
+		auth = &loginAuth{username: username, password: password}
+	} else {
+		auth = smtp.PlainAuth("", username, password, host)
+	}
+	if err := client.Auth(auth); err != nil {
 		return fmt.Errorf("smtp auth: %w", err)
 	}
 	if err := client.Mail(from); err != nil {
@@ -193,6 +200,31 @@ func sendMailWithTimeout(addr, host, username, password, from, to string, messag
 		return fmt.Errorf("smtp quit: %w", err)
 	}
 	return nil
+}
+
+// loginAuth implements SMTP AUTH LOGIN, which Outlook/Office 365 commonly expects.
+type loginAuth struct {
+	username string
+	password string
+}
+
+func (a *loginAuth) Start(server *smtp.ServerInfo) (string, []byte, error) {
+	return "LOGIN", nil, nil
+}
+
+func (a *loginAuth) Next(fromServer []byte, more bool) ([]byte, error) {
+	if !more {
+		return nil, nil
+	}
+	prompt := strings.ToLower(string(fromServer))
+	switch {
+	case strings.Contains(prompt, "username"):
+		return []byte(a.username), nil
+	case strings.Contains(prompt, "password"):
+		return []byte(a.password), nil
+	default:
+		return nil, fmt.Errorf("unexpected smtp auth challenge: %q", string(fromServer))
+	}
 }
 
 func (m *emailVerifyCode) VerifySmsCode(ctx context.Context, codeHash, code, extraData string) error {
