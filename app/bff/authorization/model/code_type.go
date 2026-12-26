@@ -160,6 +160,12 @@ func makeAuthSentCodeType(codeType, codeLength int, pattern string) (authSentCod
 		}).To_Auth_SentCodeType()
 	case SentCodeTypeMissedCall:
 	case SentCodeTypeEmailCode:
+		authSentCodeType = mtproto.MakeTLAuthSentCodeTypeEmailCode(&mtproto.Auth_SentCodeType{
+			AppleSigninAllowed:  false,
+			GoogleSigninAllowed: false,
+			EmailPattern:        "***@***",
+			Length:              int32(codeLength),
+		}).To_Auth_SentCodeType()
 	case SentCodeTypeSetUpEmailRequired:
 		authSentCodeType = mtproto.MakeTLAuthSentCodeTypeSetUpEmailRequired(&mtproto.Auth_SentCodeType{
 			AppleSigninAllowed:  false,

@@ -1,0 +1,140 @@
+// Copyright 2022 Teamgram Authors
+//  All rights reserved.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//   http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+// Author: teamgramio (teamgram.io@gmail.com)
+//
+
+package email
+
+import (
+	"context"
+	"fmt"
+	"mime"
+	"net"
+	"net/smtp"
+	"os"
+	"strings"
+
+	"github.com/teamgram/proto/mtproto"
+	"github.com/teamgram/teamgram-server/pkg/code/conf"
+
+	"github.com/zeromicro/go-zero/core/logx"
+)
+
+const (
+	defaultSMTPHost = "smtp.office365.com"
+	defaultSMTPPort = "587"
+)
+
+func New(c *conf.SmsVerifyCodeConfig) *emailVerifyCode {
+	return &emailVerifyCode{
+		code: c,
+	}
+}
+
+type emailVerifyCode struct {
+	code *conf.SmsVerifyCodeConfig
+}
+
+func envOr(keys []string, fallback string) string {
+	for _, k := range keys {
+		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+			return v
+		}
+	}
+	return fallback
+}
+
+func (m *emailVerifyCode) config() (host, port, username, password, from string) {
+	host = envOr([]string{"OUTLOOK_SMTP_HOST", "SMTP_HOST"}, "")
+	if host == "" && m.code != nil {
+		host = strings.TrimSpace(m.code.Host)
+	}
+	if host == "" {
+		host = defaultSMTPHost
+	}
+
+	port = envOr([]string{"OUTLOOK_SMTP_PORT", "SMTP_PORT"}, "")
+	if port == "" && m.code != nil {
+		port = strings.TrimSpace(m.code.Port)
+	}
+	if port == "" {
+		port = defaultSMTPPort
+	}
+
+	username = envOr([]string{"OUTLOOK_EMAIL", "OUTLOOK_SMTP_USER", "SMTP_USERNAME"}, "")
+	if username == "" && m.code != nil {
+		username = strings.TrimSpace(m.code.Email)
+	}
+	if username == "" && m.code != nil {
+		username = strings.TrimSpace(m.code.Key)
+	}
+
+	password = envOr([]string{"OUTLOOK_PASSWORD", "OUTLOOK_SMTP_PASSWORD", "SMTP_PASSWORD"}, "")
+	if password == "" && m.code != nil {
+		password = m.code.Password
+	}
+	if password == "" && m.code != nil {
+		password = m.code.Secret
+	}
+
+	from = envOr([]string{"OUTLOOK_FROM"}, username)
+	return
+}
+
+func (m *emailVerifyCode) SendSmsVerifyCode(ctx context.Context, emailAddress, code, codeHash string) (string, error) {
+	to := strings.TrimSpace(emailAddress)
+	if to == "" || !strings.Contains(to, "@") {
+		return "", fmt.Errorf("invalid email address: %q", emailAddress)
+	}
+
+	host, port, username, password, from := m.config()
+	if username == "" || password == "" {
+		return "", fmt.Errorf("outlook smtp is not configured: set OUTLOOK_EMAIL and OUTLOOK_PASSWORD")
+	}
+
+	addr := net.JoinHostPort(host, port)
+	subject := "Teamgram login verification code"
+	body := fmt.Sprintf(
+		"Your Teamgram login verification code is: %s\r\n\r\n"+
+			"This code expires in 3 minutes. If you did not request it, please ignore this email.\r\n",
+		code,
+	)
+	message := []byte(
+		"From: " + from + "\r\n" +
+			"To: " + to + "\r\n" +
+			"Subject: " + mime.QEncoding.Encode("utf-8", subject) + "\r\n" +
+			"MIME-Version: 1.0\r\n" +
+			"Content-Type: text/plain; charset=UTF-8\r\n" +
+			"\r\n" +
+			body,
+	)
+
+	logx.WithContext(ctx).Infof("send email verify code to %s via %s", to, addr)
+	if err := smtp.SendMail(addr, smtp.PlainAuth("", username, password, host), from, []string{to}, message); err != nil {
+		logx.WithContext(ctx).Errorf("send email verify code to %s failed: %v", to, err)
+		return "", err
+	}
+
+	// The auth transaction stores this extra data and checks it on sign-in.
+	return code, nil
+}
+
+func (m *emailVerifyCode) VerifySmsCode(ctx context.Context, codeHash, code, extraData string) error {
+	if code == "" || code != extraData {
+		return mtproto.ErrPhoneCodeInvalid
+	}
+	return nil
+}

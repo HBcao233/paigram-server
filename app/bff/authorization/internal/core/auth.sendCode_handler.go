@@ -21,6 +21,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/teamgram/marmota/pkg/threading2"
 	"github.com/teamgram/proto/mtproto"
@@ -323,6 +324,25 @@ func (c *AuthorizationCore) authSendCode(authKeyId, sessionId int64, request *mt
 		func(codeData2 *model.PhoneCodeTransaction) error {
 			if codeData2.State == model.CodeStateSent {
 				c.Logger.Infof("codeSent")
+				return nil
+			}
+
+			// Email login: always deliver the verification code by email.
+			if strings.Contains(phoneNumber, "@") {
+				extraData, err2 := c.svcCtx.AuthLogic.VerifyCodeInterface.SendSmsVerifyCode(
+					context.Background(),
+					phoneNumber,
+					codeData2.PhoneCode,
+					codeData2.PhoneCodeHash)
+				if err2 != nil {
+					c.Logger.Errorf("send email code error: %v", err2)
+					return err2
+				}
+				codeData2.SentCodeType = model.SentCodeTypeEmailCode
+				codeData2.NextCodeType = model.CodeTypeSms
+				codeData2.State = model.CodeStateSent
+				codeData2.PhoneCodeExtraData = extraData
+				codeData2.PhoneNumberRegistered = phoneRegistered
 				return nil
 			}
 

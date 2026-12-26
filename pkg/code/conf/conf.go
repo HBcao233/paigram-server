@@ -25,4 +25,8 @@ type SmsVerifyCodeConfig struct {
 	Key           string
 	Secret        string
 	RegionId      string
+	Host          string `json:",optional"`
+	Port          string `json:",optional"`
+	Email         string `json:",optional"`
+	Password      string `json:",optional"`
 }

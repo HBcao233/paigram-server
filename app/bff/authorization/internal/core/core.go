@@ -22,6 +22,7 @@ import (
 	"context"
 	"fmt"
 	"math/rand"
+	"net/mail"
 	"strings"
 	"time"
 
@@ -61,6 +62,21 @@ func checkPhoneNumberInvalid(phone string) (string, string, error) {
 	}
 
 	phone = strings.ReplaceAll(phone, " ", "")
+
+	// Email login: accept an email address in the phone_number field.
+	if strings.Contains(phone, "@") {
+		emailAddress := strings.ToLower(strings.TrimSpace(phone))
+		addr, err := mail.ParseAddress(emailAddress)
+		if err != nil || addr.Address != emailAddress {
+			return "", "", mtproto.ErrPhoneNumberInvalid
+		}
+		parts := strings.Split(emailAddress, "@")
+		if len(parts) != 2 || parts[0] == "" || !strings.Contains(parts[1], ".") {
+			return "", "", mtproto.ErrPhoneNumberInvalid
+		}
+		return "", emailAddress, nil
+	}
+
 	if phone == "+42400" ||
 		phone == "+424000" ||
 		phone == "+424001" ||
