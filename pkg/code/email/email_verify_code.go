@@ -42,12 +42,14 @@ const (
 
 func New(c *conf.SmsVerifyCodeConfig) *emailVerifyCode {
 	return &emailVerifyCode{
-		code: c,
+		code:  c,
+		oauth: &oauthClient{},
 	}
 }
 
 type emailVerifyCode struct {
-	code *conf.SmsVerifyCodeConfig
+	code  *conf.SmsVerifyCodeConfig
+	oauth *oauthClient
 }
 
 func envOr(keys []string, fallback string) string {
@@ -103,8 +105,10 @@ func (m *emailVerifyCode) SendSmsVerifyCode(ctx context.Context, emailAddress, c
 	}
 
 	host, port, username, password, from := m.config()
-	if username == "" || password == "" {
-		return "", fmt.Errorf("outlook smtp is not configured: set OUTLOOK_EMAIL and OUTLOOK_PASSWORD")
+	oauthCfg := oauthConfigFromEnv()
+	oauthEnabled := oauthCfg.enabled()
+	if username == "" || (!oauthEnabled && password == "") {
+		return "", fmt.Errorf("smtp is not configured: set OUTLOOK_EMAIL and either OUTLOOK_PASSWORD or OAuth2 variables (OUTLOOK_CLIENT_ID, OUTLOOK_REFRESH_TOKEN)")
 	}
 
 	addr := net.JoinHostPort(host, port)
@@ -134,8 +138,21 @@ func (m *emailVerifyCode) SendSmsVerifyCode(ctx context.Context, emailAddress, c
 		return "", context.DeadlineExceeded
 	}
 
-	logx.WithContext(ctx).Infof("send email verify code to %s via %s", to, addr)
-	if err := sendMailWithTimeout(ctx, addr, host, username, password, from, to, message, timeout); err != nil {
+	sendCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	var accessToken string
+	if oauthEnabled {
+		var err error
+		accessToken, err = m.oauth.getAccessToken(sendCtx, oauthCfg)
+		if err != nil {
+			logx.WithContext(ctx).Errorf("send email verify code to %s failed: oauth: %v", to, err)
+			return "", err
+		}
+	}
+
+	logx.WithContext(ctx).Infof("send email verify code to %s via %s (oauth=%t)", to, addr, oauthEnabled)
+	if err := sendMailWithTimeout(sendCtx, addr, host, username, password, accessToken, from, to, message, timeout); err != nil {
 		logx.WithContext(ctx).Errorf("send email verify code to %s failed: %v", to, err)
 		return "", err
 	}
@@ -144,7 +161,7 @@ func (m *emailVerifyCode) SendSmsVerifyCode(ctx context.Context, emailAddress, c
 	return code, nil
 }
 
-func sendMailWithTimeout(ctx context.Context, addr, host, username, password, from, to string, message []byte, timeout time.Duration) error {
+func sendMailWithTimeout(ctx context.Context, addr, host, username, password, accessToken, from, to string, message []byte, timeout time.Duration) error {
 	_, port, _ := net.SplitHostPort(addr)
 	dialer := &net.Dialer{Timeout: timeout}
 
@@ -191,9 +208,15 @@ func sendMailWithTimeout(ctx context.Context, addr, host, username, password, fr
 		return fmt.Errorf("smtp server does not support AUTH")
 	}
 	var auth smtp.Auth
-	if strings.Contains(strings.ToUpper(authExt), "LOGIN") {
+	switch {
+	case accessToken != "":
+		if !strings.Contains(strings.ToUpper(authExt), "XOAUTH2") {
+			return fmt.Errorf("smtp server does not support AUTH XOAUTH2 (advertised: %s)", authExt)
+		}
+		auth = &xoauth2Auth{username: username, accessToken: accessToken}
+	case strings.Contains(strings.ToUpper(authExt), "LOGIN"):
 		auth = &loginAuth{username: username, password: password}
-	} else {
+	default:
 		auth = smtp.PlainAuth("", username, password, host)
 	}
 	if err := client.Auth(auth); err != nil {
