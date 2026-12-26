@@ -166,7 +166,7 @@ func sendMailWithTimeout(addr, host, username, password, from, to string, messag
 			}
 		}
 	}
-	authExt, ok := client.Extension("AUTH")
+	ok, authExt := client.Extension("AUTH")
 	if !ok {
 		return fmt.Errorf("smtp server does not support AUTH")
 	}
