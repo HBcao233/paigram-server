@@ -136,18 +136,23 @@ func (c *BFFProxyClient) InvokeContext(ctx context.Context, rpcMetaData *metadat
 
 	// Fixed @LionPuChiPuChi, 2018-12-19
 	// hack
+	var timeout time.Duration
 	switch object.(type) {
-	case *mtproto.TLMessagesSendMedia:
-		ctxWithTimeout, _ = context.WithTimeout(context.Background(), 60*time.Second)
-	case *mtproto.TLMessagesSendMultiMedia:
-		ctxWithTimeout, _ = context.WithTimeout(context.Background(), 60*time.Second)
-	case *mtproto.TLMessagesUploadMedia:
-		ctxWithTimeout, _ = context.WithTimeout(context.Background(), 60*time.Second)
-	case *mtproto.TLMessagesEditMessage:
-		ctxWithTimeout, _ = context.WithTimeout(context.Background(), 60*time.Second)
+	case *mtproto.TLMessagesSendMedia,
+		*mtproto.TLMessagesSendMultiMedia,
+		*mtproto.TLMessagesUploadMedia,
+		*mtproto.TLMessagesEditMessage:
+		timeout = 60 * time.Second
+	case *mtproto.TLAuthSendCode, *mtproto.TLAuthResendCode:
+		// Email verification is sent synchronously and may take up to the
+		// SMTP timeout, so allow more than the default 5s here.
+		timeout = 20 * time.Second
 	default:
-		ctxWithTimeout, _ = context.WithTimeout(context.Background(), 5*time.Second)
+		timeout = 5 * time.Second
 	}
+	var cancel context.CancelFunc
+	ctxWithTimeout, cancel = context.WithTimeout(ctx, timeout)
+	defer cancel()
 
 	ctx2, _ := metadata.RpcMetadataToOutgoing(ctxWithTimeout, rpcMetaData)
 	rt := time.Now()

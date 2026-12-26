@@ -124,8 +124,18 @@ func (m *emailVerifyCode) SendSmsVerifyCode(ctx context.Context, emailAddress, c
 			body,
 	)
 
+	timeout := 15 * time.Second
+	if deadline, ok := ctx.Deadline(); ok {
+		if remaining := time.Until(deadline); remaining < timeout {
+			timeout = remaining
+		}
+	}
+	if timeout <= 0 {
+		return "", context.DeadlineExceeded
+	}
+
 	logx.WithContext(ctx).Infof("send email verify code to %s via %s", to, addr)
-	if err := sendMailWithTimeout(addr, host, username, password, from, to, message, 15*time.Second); err != nil {
+	if err := sendMailWithTimeout(ctx, addr, host, username, password, from, to, message, timeout); err != nil {
 		logx.WithContext(ctx).Errorf("send email verify code to %s failed: %v", to, err)
 		return "", err
 	}
@@ -134,7 +144,7 @@ func (m *emailVerifyCode) SendSmsVerifyCode(ctx context.Context, emailAddress, c
 	return code, nil
 }
 
-func sendMailWithTimeout(addr, host, username, password, from, to string, message []byte, timeout time.Duration) error {
+func sendMailWithTimeout(ctx context.Context, addr, host, username, password, from, to string, message []byte, timeout time.Duration) error {
 	_, port, _ := net.SplitHostPort(addr)
 	dialer := &net.Dialer{Timeout: timeout}
 
@@ -145,13 +155,23 @@ func sendMailWithTimeout(addr, host, username, password, from, to string, messag
 	if port == "465" {
 		conn, err = tls.DialWithDialer(dialer, "tcp", addr, &tls.Config{ServerName: host})
 	} else {
-		conn, err = dialer.Dial("tcp", addr)
+		conn, err = dialer.DialContext(ctx, "tcp", addr)
 	}
 	if err != nil {
 		return fmt.Errorf("dial smtp %s: %w", addr, err)
 	}
 	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(timeout))
+
+	stop := context.AfterFunc(ctx, func() {
+		_ = conn.SetDeadline(time.Now())
+	})
+	defer stop()
+
+	deadline := time.Now().Add(timeout)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	_ = conn.SetDeadline(deadline)
 
 	client, err := smtp.NewClient(conn, host)
 	if err != nil {
