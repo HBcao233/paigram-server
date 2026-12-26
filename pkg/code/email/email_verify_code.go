@@ -20,12 +20,14 @@ package email
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"mime"
 	"net"
 	"net/smtp"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/teamgram/proto/mtproto"
 	"github.com/teamgram/teamgram-server/pkg/code/conf"
@@ -123,13 +125,74 @@ func (m *emailVerifyCode) SendSmsVerifyCode(ctx context.Context, emailAddress, c
 	)
 
 	logx.WithContext(ctx).Infof("send email verify code to %s via %s", to, addr)
-	if err := smtp.SendMail(addr, smtp.PlainAuth("", username, password, host), from, []string{to}, message); err != nil {
+	if err := sendMailWithTimeout(addr, host, username, password, from, to, message, 15*time.Second); err != nil {
 		logx.WithContext(ctx).Errorf("send email verify code to %s failed: %v", to, err)
 		return "", err
 	}
 
 	// The auth transaction stores this extra data and checks it on sign-in.
 	return code, nil
+}
+
+func sendMailWithTimeout(addr, host, username, password, from, to string, message []byte, timeout time.Duration) error {
+	_, port, _ := net.SplitHostPort(addr)
+	dialer := &net.Dialer{Timeout: timeout}
+
+	var (
+		conn net.Conn
+		err  error
+	)
+	if port == "465" {
+		conn, err = tls.DialWithDialer(dialer, "tcp", addr, &tls.Config{ServerName: host})
+	} else {
+		conn, err = dialer.Dial("tcp", addr)
+	}
+	if err != nil {
+		return fmt.Errorf("dial smtp %s: %w", addr, err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(timeout))
+
+	client, err := smtp.NewClient(conn, host)
+	if err != nil {
+		return fmt.Errorf("smtp handshake: %w", err)
+	}
+	defer client.Close()
+
+	if port != "465" {
+		if ok, _ := client.Extension("STARTTLS"); ok {
+			if err := client.StartTLS(&tls.Config{ServerName: host}); err != nil {
+				return fmt.Errorf("smtp starttls: %w", err)
+			}
+		}
+	}
+	if ok, _ := client.Extension("AUTH"); !ok {
+		return fmt.Errorf("smtp server does not support AUTH")
+	}
+	if err := client.Auth(smtp.PlainAuth("", username, password, host)); err != nil {
+		return fmt.Errorf("smtp auth: %w", err)
+	}
+	if err := client.Mail(from); err != nil {
+		return fmt.Errorf("smtp MAIL FROM: %w", err)
+	}
+	if err := client.Rcpt(to); err != nil {
+		return fmt.Errorf("smtp RCPT TO: %w", err)
+	}
+	w, err := client.Data()
+	if err != nil {
+		return fmt.Errorf("smtp DATA: %w", err)
+	}
+	if _, err := w.Write(message); err != nil {
+		_ = w.Close()
+		return fmt.Errorf("smtp write: %w", err)
+	}
+	if err := w.Close(); err != nil {
+		return fmt.Errorf("smtp close data: %w", err)
+	}
+	if err := client.Quit(); err != nil {
+		return fmt.Errorf("smtp quit: %w", err)
+	}
+	return nil
 }
 
 func (m *emailVerifyCode) VerifySmsCode(ctx context.Context, codeHash, code, extraData string) error {
