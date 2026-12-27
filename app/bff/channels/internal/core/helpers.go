@@ -114,7 +114,7 @@ func (c *ChannelsCore) validateChannelAccess(
 		return mtproto.ErrChannelInvalid
 	}
 	channelHash := m.Channel.GetAccessHash_FLAGINT64().GetValue()
-	if accessHash != 0 && channelHash != 0 && accessHash != channelHash {
+	if channelHash == 0 || accessHash != channelHash {
 		return mtproto.ErrChannelInvalid
 	}
 	if requireParticipant && !m.IsParticipant(selfId) {

@@ -86,6 +86,9 @@ func TestValidateChannelAccess(t *testing.T) {
 	if err := c.validateChannelAccess(m, 10, 456, 1001, true); err != mtproto.ErrChannelInvalid {
 		t.Fatalf("expected channel invalid for access hash mismatch, got %v", err)
 	}
+	if err := c.validateChannelAccess(m, 10, 0, 1001, true); err != mtproto.ErrChannelInvalid {
+		t.Fatalf("expected channel invalid for zero access hash, got %v", err)
+	}
 	if err := c.validateChannelAccess(m, 10, 123, 2002, true); err != mtproto.ErrChannelPrivate {
 		t.Fatalf("expected channel private for non participant, got %v", err)
 	}

@@ -84,6 +84,15 @@ func (c *ChannelCore) ChannelImportChatInvite(in *channelpb.TLChannelImportChatI
 				return
 			}
 			if created {
+				rowsAffected, err2 := c.svcCtx.Dao.ChannelInvitesDAO.IncrementUsage2Tx(tx, hash, now)
+				if err2 != nil {
+					result.Err = err2
+					return
+				}
+				if rowsAffected == 0 {
+					result.Err = mtproto.ErrInviteHashExpired
+					return
+				}
 				if _, err2 = c.svcCtx.Dao.ChannelInvitesDAO.IncrementRequestedTx(tx, invite.Id); err2 != nil {
 					result.Err = err2
 					return

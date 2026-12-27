@@ -1260,6 +1260,7 @@ type TLChannelEditAdmin struct {
 	OperatorId    int64                    `protobuf:"varint,3,opt,name=operator_id,json=operatorId,proto3" json:"operator_id,omitempty"`
 	UserId        int64                    `protobuf:"varint,4,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	AdminRights   *mtproto.ChatAdminRights `protobuf:"bytes,5,opt,name=admin_rights,json=adminRights,proto3" json:"admin_rights,omitempty"`
+	Rank          string                   `protobuf:"bytes,6,opt,name=rank,proto3" json:"rank,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1327,6 +1328,13 @@ func (x *TLChannelEditAdmin) GetAdminRights() *mtproto.ChatAdminRights {
 		return x.AdminRights
 	}
 	return nil
+}
+
+func (x *TLChannelEditAdmin) GetRank() string {
+	if x != nil {
+		return x.Rank
+	}
+	return ""
 }
 
 type TLChannelEditBanned struct {
@@ -1863,7 +1871,7 @@ const file_channel_tl_proto_rawDesc = "" +
 	"\vconstructor\x18\x01 \x01(\x0e2\x16.channel.TLConstructorR\vconstructor\x12\x1d\n" +
 	"\n" +
 	"channel_id\x18\x02 \x01(\x03R\tchannelId\x12\x17\n" +
-	"\auser_id\x18\x03 \x01(\x03R\x06userId\"\xe6\x01\n" +
+	"\auser_id\x18\x03 \x01(\x03R\x06userId\"\xfa\x01\n" +
 	"\x14TL_channel_editAdmin\x128\n" +
 	"\vconstructor\x18\x01 \x01(\x0e2\x16.channel.TLConstructorR\vconstructor\x12\x1d\n" +
 	"\n" +
@@ -1871,7 +1879,8 @@ const file_channel_tl_proto_rawDesc = "" +
 	"\voperator_id\x18\x03 \x01(\x03R\n" +
 	"operatorId\x12\x17\n" +
 	"\auser_id\x18\x04 \x01(\x03R\x06userId\x12;\n" +
-	"\fadmin_rights\x18\x05 \x01(\v2\x18.mtproto.ChatAdminRightsR\vadminRights\"\xea\x01\n" +
+	"\fadmin_rights\x18\x05 \x01(\v2\x18.mtproto.ChatAdminRightsR\vadminRights\x12\x12\n" +
+	"\x04rank\x18\x06 \x01(\tR\x04rank\"\xea\x01\n" +
 	"\x15TL_channel_editBanned\x128\n" +
 	"\vconstructor\x18\x01 \x01(\x0e2\x16.channel.TLConstructorR\vconstructor\x12\x1d\n" +
 	"\n" +

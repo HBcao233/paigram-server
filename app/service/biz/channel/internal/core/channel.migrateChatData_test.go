@@ -8,6 +8,7 @@ import (
 	"github.com/teamgram/proto/mtproto/rpc/metadata"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
 	"github.com/teamgram/teamgram-server/app/service/biz/channel/internal/dal/dataobject"
+	"github.com/zeromicro/go-zero/core/jsonx"
 	"github.com/zeromicro/go-zero/core/logx"
 )
 
@@ -31,8 +32,15 @@ func TestBuildChatMigrationBundleOrderAndMapping(t *testing.T) {
 		t.Fatalf("expected 3 messages, got max=%d len=%d", bundle.maxMessageId, len(bundle.messages))
 	}
 	// dialog_message_id 100 -> new id 1, 300 -> 2, 500 -> 3
-	if bundle.messages[0].do.Id != 1 || bundle.messages[0].do.MessageData != `{"message":"b"}` {
+	if bundle.messages[0].do.Id != 1 {
 		t.Fatalf("unexpected first message: %+v", bundle.messages[0].do)
+	}
+	var firstMsg mtproto.Message
+	if err := jsonx.UnmarshalFromString(bundle.messages[0].do.MessageData, &firstMsg); err != nil {
+		t.Fatalf("unmarshal first message data: %v", err)
+	}
+	if firstMsg.GetId() != 1 || firstMsg.GetMessage() != "b" {
+		t.Fatalf("unexpected rewritten first message: %+v", firstMsg)
 	}
 	if !bundle.messages[0].do.Mentioned {
 		t.Fatal("mentioned should be OR-ed across user copies")
@@ -45,6 +53,29 @@ func TestBuildChatMigrationBundleOrderAndMapping(t *testing.T) {
 	}
 	if got := mapMigrationMessageId(2002, 20, bundle, false); got != 1 {
 		t.Fatalf("expected user 2002 old 20 -> 1, got %d", got)
+	}
+}
+
+func TestBuildChatMigrationBundleRewritesMessageIdsAndReplies(t *testing.T) {
+	rowsByUser := map[int64][]dataobject.ChatMigrationMessageDO{
+		1001: {
+			{UserId: 1001, UserMessageBoxId: 10, DialogMessageId: 100, SenderUserId: 1001, MessageData: `{"id":10,"message":"a"}`, Date2: 50},
+			{UserId: 1001, UserMessageBoxId: 11, DialogMessageId: 200, SenderUserId: 1001, MessageData: `{"id":11,"message":"b","reply_to":{"reply_to_msg_id":10}}`, Date2: 100},
+		},
+	}
+	bundle := buildChatMigrationBundle(nil, nil, []int64{1001}, rowsByUser)
+	if len(bundle.messages) != 2 {
+		t.Fatalf("expected 2 messages, got %d", len(bundle.messages))
+	}
+	var replyMsg mtproto.Message
+	if err := jsonx.UnmarshalFromString(bundle.messages[1].do.MessageData, &replyMsg); err != nil {
+		t.Fatalf("unmarshal reply message data: %v", err)
+	}
+	if replyMsg.GetId() != 2 {
+		t.Fatalf("expected message id 2, got %d", replyMsg.GetId())
+	}
+	if replyMsg.GetReplyTo() == nil || replyMsg.GetReplyTo().GetFixedReplyToMsgId() != 1 {
+		t.Fatalf("expected reply to message 1, got %+v", replyMsg.GetReplyTo())
 	}
 }
 

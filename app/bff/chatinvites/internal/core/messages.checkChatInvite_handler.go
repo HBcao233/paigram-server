@@ -20,6 +20,7 @@ package core
 
 import (
 	"github.com/teamgram/proto/mtproto"
+	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
 	chatpb "github.com/teamgram/teamgram-server/app/service/biz/chat/chat"
 	userpb "github.com/teamgram/teamgram-server/app/service/biz/user/user"
 )
@@ -37,12 +38,19 @@ func (c *ChatInvitesCore) MessagesCheckChatInvite(in *mtproto.TLMessagesCheckCha
 		c.Logger.Errorf("messages.checkChatInvite - error: %v", err)
 		return nil, err
 	}
-	if len(in.Hash) != 20 {
-		err := mtproto.ErrInviteHashInvalid
-		c.Logger.Errorf("messages.checkChatInvite - error: %v", err)
-		return nil, err
-	}
-	if !chatpb.IsChatInviteHash(in.Hash) {
+	switch chatpb.GetChatTypeByInviteHash(in.Hash) {
+	case mtproto.PEER_CHANNEL:
+		rValue, err := c.svcCtx.Dao.ChannelClient.ChannelCheckChatInvite(c.ctx, &channelpb.TLChannelCheckChatInvite{
+			SelfId: c.MD.UserId,
+			Hash:   in.Hash,
+		})
+		if err != nil {
+			c.Logger.Errorf("messages.checkChatInvite - error: %v", err)
+			return nil, err
+		}
+		return rValue, nil
+	case mtproto.PEER_CHAT:
+	default:
 		err := mtproto.ErrInviteHashInvalid
 		c.Logger.Errorf("messages.checkChatInvite - error: %v", err)
 		return nil, err

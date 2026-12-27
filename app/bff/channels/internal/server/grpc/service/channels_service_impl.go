@@ -50,6 +50,19 @@ func (s *Service) ChannelsTogglePreHistoryHidden(ctx context.Context, request *m
 	return r, nil
 }
 
+func (s *Service) ChannelsCreateChannel(ctx context.Context, request *mtproto.TLChannelsCreateChannel) (*mtproto.Updates, error) {
+	c := core.New(ctx, s.svcCtx)
+	c.Logger.Debugf("channels.createChannel - metadata: {%s}, request: {%s}", c.MD, request)
+
+	r, err := c.ChannelsCreateChannel(request)
+	if err != nil {
+		return nil, err
+	}
+
+	c.Logger.Debugf("channels.createChannel - reply: {%s}", r)
+	return r, nil
+}
+
 func (s *Service) ChannelsGetChannels(ctx context.Context, request *mtproto.TLChannelsGetChannels) (*mtproto.Messages_Chats, error) {
 	c := core.New(ctx, s.svcCtx)
 	c.Logger.Debugf("channels.getChannels - metadata: {%s}, request: {%s}", c.MD, request)

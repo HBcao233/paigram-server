@@ -141,6 +141,7 @@ message TL_channel_editAdmin {
   int64 operator_id = 3;
   int64 user_id = 4;
   mtproto.ChatAdminRights admin_rights = 5;
+  string rank = 6;
 }
 
 message TL_channel_editBanned {

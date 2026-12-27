@@ -7,16 +7,19 @@ import (
 	"github.com/teamgram/proto/mtproto"
 	"github.com/teamgram/teamgram-server/app/service/biz/channel/internal/dal/dataobject"
 	"github.com/teamgram/teamgram-server/app/service/biz/dialog/dialog"
+	"github.com/zeromicro/go-zero/core/jsonx"
+	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
 type chatMigrationMessage struct {
-	do       dataobject.ChannelMessagesDO
-	oldId    int32
-	userId   int64
-	newId    int32
-	pinned   bool
-	mention  bool
-	reaction string
+	do           dataobject.ChannelMessagesDO
+	oldId        int32
+	userId       int64
+	sourceUserId int64
+	newId        int32
+	pinned       bool
+	mention      bool
+	reaction     string
 }
 
 type chatMigrationBundle struct {
@@ -72,10 +75,11 @@ func (c *ChannelCore) loadChatMigrationBundle(chatId int64, userIds []int64) (*c
 }
 
 type canonicalMigrationMessage struct {
-	row      dataobject.ChatMigrationMessageDO
-	pinned   bool
-	mention  bool
-	reaction string
+	row          dataobject.ChatMigrationMessageDO
+	sourceUserId int64
+	pinned       bool
+	mention      bool
+	reaction     string
 }
 
 func buildChatMigrationBundle(
@@ -101,11 +105,12 @@ func buildChatMigrationBundle(
 			}
 			item, ok := canonical[row.DialogMessageId]
 			if !ok {
-				item = &canonicalMigrationMessage{row: row}
+				item = &canonicalMigrationMessage{row: row, sourceUserId: userId}
 				canonical[row.DialogMessageId] = item
 			}
 			if item.row.MessageData == "" && row.MessageData != "" {
 				item.row.MessageData = row.MessageData
+				item.sourceUserId = userId
 			}
 			if item.row.SenderUserId == 0 && row.SenderUserId != 0 {
 				item.row.SenderUserId = row.SenderUserId
@@ -139,6 +144,7 @@ func buildChatMigrationBundle(
 		dialogMessageIdToNewId[dialogMessageId] = newId
 		item := canonical[dialogMessageId]
 		bundle.messages = append(bundle.messages, &chatMigrationMessage{
+			sourceUserId: item.sourceUserId,
 			do: dataobject.ChannelMessagesDO{
 				Id:           newId,
 				Pts:          newId,
@@ -155,6 +161,7 @@ func buildChatMigrationBundle(
 	}
 	bundle.maxMessageId = int32(len(dialogMessageIds))
 
+	// 先构建每个用户的旧消息 ID 映射，再重写 message_data 内部的 id 和回复引用。
 	for _, userId := range sortedUserIds {
 		m := make(map[int32]int32)
 		oldSet := make(map[int32]struct{})
@@ -175,7 +182,68 @@ func buildChatMigrationBundle(
 		sort.Slice(oldIds, func(i, j int) bool { return oldIds[i] < oldIds[j] })
 		bundle.userSortedOldIds[userId] = oldIds
 	}
+	for _, msg := range bundle.messages {
+		msg.do.MessageData = rewriteMigrationMessageData(msg.do.MessageData, msg.do.Id, msg.sourceUserId, bundle)
+	}
 	return bundle
+}
+
+func mapMigrationUserMessageID(bundle *chatMigrationBundle, userId int64, oldId int32) int32 {
+	if oldId <= 0 || bundle == nil {
+		return 0
+	}
+	if m := bundle.userMessageIdMap[userId]; m != nil {
+		if newId, ok := m[oldId]; ok {
+			return newId
+		}
+	}
+	return 0
+}
+
+func rewriteMigrationMessageData(raw string, newId int32, sourceUserId int64, bundle *chatMigrationBundle) string {
+	if raw == "" {
+		return raw
+	}
+	var msg mtproto.Message
+	if err := jsonx.UnmarshalFromString(raw, &msg); err != nil {
+		return raw
+	}
+	msg.Id = newId
+	if msg.ReplyTo != nil {
+		reply := msg.ReplyTo
+		hadID := reply.ReplyToMsgId > 0 || reply.ReplyToMsgId_INT32 > 0 ||
+			(reply.ReplyToMsgId_FLAGINT32 != nil && reply.ReplyToMsgId_FLAGINT32.GetValue() > 0) ||
+			(reply.ReplyToTopId != nil && reply.ReplyToTopId.GetValue() > 0)
+		if reply.ReplyToMsgId > 0 {
+			reply.ReplyToMsgId = mapMigrationUserMessageID(bundle, sourceUserId, reply.ReplyToMsgId)
+		}
+		if reply.ReplyToMsgId_INT32 > 0 {
+			reply.ReplyToMsgId_INT32 = mapMigrationUserMessageID(bundle, sourceUserId, reply.ReplyToMsgId_INT32)
+		}
+		if reply.ReplyToMsgId_FLAGINT32 != nil && reply.ReplyToMsgId_FLAGINT32.GetValue() > 0 {
+			if mapped := mapMigrationUserMessageID(bundle, sourceUserId, reply.ReplyToMsgId_FLAGINT32.GetValue()); mapped > 0 {
+				reply.ReplyToMsgId_FLAGINT32 = wrapperspb.Int32(mapped)
+			} else {
+				reply.ReplyToMsgId_FLAGINT32 = nil
+			}
+		}
+		if reply.ReplyToTopId != nil && reply.ReplyToTopId.GetValue() > 0 {
+			if mapped := mapMigrationUserMessageID(bundle, sourceUserId, reply.ReplyToTopId.GetValue()); mapped > 0 {
+				reply.ReplyToTopId = wrapperspb.Int32(mapped)
+			} else {
+				reply.ReplyToTopId = nil
+			}
+		}
+		if hadID && reply.ReplyToMsgId == 0 && reply.ReplyToMsgId_INT32 == 0 &&
+			reply.ReplyToMsgId_FLAGINT32 == nil && reply.ReplyToTopId == nil {
+			msg.ReplyTo = nil
+		}
+	}
+	data, err := jsonx.MarshalToString(&msg)
+	if err != nil {
+		return raw
+	}
+	return data
 }
 
 func mapMigrationMessageId(userId int64, oldId int32, bundle *chatMigrationBundle, fallbackMax bool) int32 {

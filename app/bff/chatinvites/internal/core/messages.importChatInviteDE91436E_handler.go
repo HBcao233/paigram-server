@@ -46,7 +46,17 @@ func (c *ChatInvitesCore) MessagesImportChatInviteDE91436E(in *mtproto.TLMessage
 		return nil, err
 	}
 
-	if !chatpb.IsChatInviteHash(in.Hash) {
+	switch chatpb.GetChatTypeByInviteHash(in.Hash) {
+	case mtproto.PEER_CHANNEL:
+		updates, err := c.importChannelInvite(in.Hash)
+		if err != nil {
+			return nil, err
+		}
+		return mtproto.MakeTLMessagesChatInviteJoinResultOk(&mtproto.Messages_ChatInviteJoinResult{
+			Updates: updates,
+		}).To_Messages_ChatInviteJoinResult(), nil
+	case mtproto.PEER_CHAT:
+	default:
 		err := mtproto.ErrInviteHashInvalid
 		c.Logger.Errorf("messages.importChatInvite - error: %v", err)
 		return nil, err

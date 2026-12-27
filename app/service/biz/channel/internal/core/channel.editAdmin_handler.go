@@ -1,6 +1,8 @@
 package core
 
 import (
+	"unicode/utf8"
+
 	"github.com/teamgram/marmota/pkg/stores/sqlx"
 	"github.com/teamgram/proto/mtproto"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
@@ -8,6 +10,9 @@ import (
 
 func (c *ChannelCore) ChannelEditAdmin(in *channelpb.TLChannelEditAdmin) (*channelpb.MutableChannel, error) {
 	if in.OperatorId <= 0 || in.UserId <= 0 {
+		return nil, mtproto.ErrInputRequestInvalid
+	}
+	if utf8.RuneCountInString(in.Rank) > 64 {
 		return nil, mtproto.ErrInputRequestInvalid
 	}
 	m, err := c.loadMutableChannel(in.ChannelId, in.OperatorId, in.UserId)
@@ -39,6 +44,10 @@ func (c *ChannelCore) ChannelEditAdmin(in *channelpb.TLChannelEditAdmin) (*chann
 	}
 	if adminRights != 0 {
 		participantType = mtproto.ChatMemberAdmin
+	}
+	rank := in.Rank
+	if participantType != mtproto.ChatMemberAdmin {
+		rank = ""
 	}
 
 	// 非 creator 只能新增普通管理员，不能修改已有管理员，也不能授予自己没有的权限。
@@ -83,7 +92,7 @@ func (c *ChannelCore) ChannelEditAdmin(in *channelpb.TLChannelEditAdmin) (*chann
 			mtproto.ChatMemberStateNormal,
 			0,
 			0,
-			existing.Rank,
+			rank,
 			in.ChannelId,
 			in.UserId,
 		); err2 != nil {

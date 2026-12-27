@@ -77,6 +77,29 @@ func TestMutableChannelHiddenPrehistoryAndConversions(t *testing.T) {
 	}
 }
 
+func TestMutableChannelToUnsafeChannelKeepsRestrictedMemberLeftFalse(t *testing.T) {
+	restricted := mtproto.MakeTLChannelParticipantBanned(&mtproto.ChannelParticipant{
+		UserId:       2004,
+		Left:         false,
+		Peer:         mtproto.MakeTLPeerUser(&mtproto.Peer{UserId: 2004}).To_Peer(),
+		BannedRights: &mtproto.ChatBannedRights{SendMessages: true, UntilDate: math.MaxInt32},
+	}).To_ChannelParticipant()
+	m := &MutableChannel{
+		Channel: mtproto.MakeTLChannel(&mtproto.Chat{
+			Id:        10,
+			Megagroup: true,
+		}).To_Chat(),
+		ChannelParticipants: []*mtproto.ChannelParticipant{restricted},
+	}
+	chat := m.ToUnsafeChannel(2004)
+	if chat.GetLeft() {
+		t.Fatal("restricted member should not be marked as left")
+	}
+	if chat.GetBannedRights() == nil || !chat.GetBannedRights().GetSendMessages() {
+		t.Fatal("restricted member should retain banned rights")
+	}
+}
+
 func TestMutableChannelCanInviteWithNilDefaultBannedRights(t *testing.T) {
 	normal := mtproto.MakeTLChannelParticipant(&mtproto.ChannelParticipant{
 		UserId: 2002,

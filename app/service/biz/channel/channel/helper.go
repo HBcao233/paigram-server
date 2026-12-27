@@ -310,7 +310,7 @@ func (m *MutableChannel) ToUnsafeChannel(selfId int64) *mtproto.Chat {
 			channel.AdminRights = me.GetAdminRights()
 		case mtproto.Predicate_channelParticipantBanned:
 			channel.BannedRights = me.GetBannedRights()
-			channel.Left = true
+			channel.Left = me.GetLeft()
 		case mtproto.Predicate_channelParticipantLeft:
 			channel.Left = true
 		}

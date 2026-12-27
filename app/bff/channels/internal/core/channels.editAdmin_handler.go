@@ -42,11 +42,17 @@ func (c *ChannelsCore) ChannelsEditAdmin(in *mtproto.TLChannelsEditAdmin) (*mtpr
 		return nil, err
 	}
 
+	rank := in.GetRank_STRING()
+	if in.GetRank_FLAGSTRING() != nil {
+		rank = in.GetRank_FLAGSTRING().GetValue()
+	}
+
 	m, err := c.svcCtx.Dao.ChannelClient.ChannelEditAdmin(c.ctx, &channelpb.TLChannelEditAdmin{
 		ChannelId:   channelId,
 		OperatorId:  selfId,
 		UserId:      userId,
 		AdminRights: in.GetAdminRights(),
+		Rank:        rank,
 	})
 	if err != nil {
 		c.Logger.Errorf("channels.editAdmin - error: %v", err)

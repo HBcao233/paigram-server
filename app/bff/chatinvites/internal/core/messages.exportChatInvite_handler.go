@@ -20,6 +20,7 @@ package core
 
 import (
 	"github.com/teamgram/proto/mtproto"
+	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
 	chatpb "github.com/teamgram/teamgram-server/app/service/biz/chat/chat"
 )
 
@@ -32,26 +33,34 @@ func (c *ChatInvitesCore) MessagesExportChatInvite(in *mtproto.TLMessagesExportC
 		exportedChatInvite *mtproto.ExportedChatInvite
 	)
 
-	if !peer.IsChat() {
+	switch {
+	case peer.IsChat():
+		exportedChatInvite, err = c.svcCtx.Dao.ChatClient.ChatExportChatInvite(c.ctx, &chatpb.TLChatExportChatInvite{
+			ChatId:                peer.PeerId,
+			AdminId:               c.MD.UserId,
+			LegacyRevokePermanent: in.LegacyRevokePermanent,
+			RequestNeeded:         in.RequestNeeded,
+			ExpireDate:            in.ExpireDate,
+			UsageLimit:            in.UsageLimit,
+			Title:                 in.Title,
+		})
+	case peer.IsChannel():
+		exportedChatInvite, err = c.svcCtx.Dao.ChannelClient.ChannelExportChatInvite(c.ctx, &channelpb.TLChannelExportChatInvite{
+			ChannelId:             peer.PeerId,
+			AdminId:               c.MD.UserId,
+			LegacyRevokePermanent: in.LegacyRevokePermanent,
+			RequestNeeded:         in.RequestNeeded,
+			ExpireDate:            in.GetExpireDate().GetValue(),
+			UsageLimit:            in.GetUsageLimit().GetValue(),
+			Title:                 in.GetTitle().GetValue(),
+		})
+	default:
 		err = mtproto.ErrPeerIdInvalid
-		c.Logger.Errorf("messages.exportChatInvite - error: ", err)
-		return nil, err
 	}
-
-	exportedChatInvite, err = c.svcCtx.Dao.ChatClient.ChatExportChatInvite(c.ctx, &chatpb.TLChatExportChatInvite{
-		ChatId:                peer.PeerId,
-		AdminId:               c.MD.UserId,
-		LegacyRevokePermanent: in.LegacyRevokePermanent,
-		RequestNeeded:         in.RequestNeeded,
-		ExpireDate:            in.ExpireDate,
-		UsageLimit:            in.UsageLimit,
-		Title:                 in.Title,
-	})
 	if err != nil {
-		c.Logger.Errorf("messages.exportChatInvite - error: ", err)
+		c.Logger.Errorf("messages.exportChatInvite - error: %v", err)
 		return nil, err
 	}
 
-	// TODO(FIXME): Check logic
 	return exportedChatInvite, nil
 }

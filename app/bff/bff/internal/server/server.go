@@ -145,6 +145,7 @@ func (s *Server) Initialize() error {
 				RpcServerConf: c.RpcServerConf,
 				UserClient:    c.BizServiceClient,
 				ChatClient:    c.BizServiceClient,
+				ChannelClient: c.BizServiceClient,
 				MsgClient:     c.MsgClient,
 				SyncClient:    c.SyncClient,
 			}))
