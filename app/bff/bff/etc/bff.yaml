@@ -11,7 +11,7 @@ KV:
   - Host: localhost:6379
 
 Code:
-  Name: "email"
+  Name: "pbot"
   SendCodeUrl: ""
   VerifyCodeUrl: ""
   Key: ""

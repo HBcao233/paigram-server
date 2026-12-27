@@ -65,6 +65,7 @@ func (c *AuthorizationCore) AuthResendCode(in *mtproto.TLAuthResendCode) (*mtpro
 		err = mtproto.ErrPhoneNumberInvalid
 		return nil, err
 	}
+	_, isTelegramUserID := telegramUserIdFromPhone(in.PhoneNumber)
 
 	// 4. MIGRATE datacenter
 	// 	303	NETWORK_MIGRATE_X	重复查询到数据中心X
@@ -135,17 +136,21 @@ func (c *AuthorizationCore) AuthResendCode(in *mtproto.TLAuthResendCode) (*mtpro
 			//	return
 			//}
 
-			if strings.Contains(phoneNumber, "@") {
+			if strings.Contains(phoneNumber, "@") || isTelegramUserID {
 				extraData, err2 := c.svcCtx.AuthLogic.VerifyCodeInterface.SendSmsVerifyCode(
 					c.ctx,
 					phoneNumber,
 					codeData2.PhoneCode,
 					codeData2.PhoneCodeHash)
 				if err2 != nil {
-					c.Logger.Errorf("send email code to %s error: %v", phoneNumber, err2)
+					c.Logger.Errorf("send verify code to %s error: %v", phoneNumber, err2)
 					return status.Error(mtproto.ErrInternal, "send code failed")
 				}
-				codeData2.SentCodeType = model.SentCodeTypeEmailCode
+				if strings.Contains(phoneNumber, "@") {
+					codeData2.SentCodeType = model.SentCodeTypeEmailCode
+				} else {
+					codeData2.SentCodeType = model.SentCodeTypeSms
+				}
 				codeData2.NextCodeType = model.CodeTypeSms
 				codeData2.State = model.CodeStateSent
 				codeData2.PhoneCodeExtraData = extraData

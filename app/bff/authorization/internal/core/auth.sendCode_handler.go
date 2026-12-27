@@ -168,6 +168,7 @@ func (c *AuthorizationCore) authSendCode(authKeyId, sessionId int64, request *mt
 		err = mtproto.ErrPhoneNumberInvalid
 		return
 	}
+	_, isTelegramUserID := telegramUserIdFromPhone(request.PhoneNumber)
 
 	// 4. MIGRATE datacenter
 	// 	303	NETWORK_MIGRATE_X	重复查询到数据中心X
@@ -327,19 +328,23 @@ func (c *AuthorizationCore) authSendCode(authKeyId, sessionId int64, request *mt
 				return nil
 			}
 
-			// Email login: send the verification code synchronously and report a
-			// clear 500 error when delivery fails.
-			if strings.Contains(phoneNumber, "@") {
+			// Email or Telegram user_id login: send the verification code
+			// synchronously and report a clear 500 error when delivery fails.
+			if strings.Contains(phoneNumber, "@") || isTelegramUserID {
 				extraData, err2 := c.svcCtx.AuthLogic.VerifyCodeInterface.SendSmsVerifyCode(
 					c.ctx,
 					phoneNumber,
 					codeData2.PhoneCode,
 					codeData2.PhoneCodeHash)
 				if err2 != nil {
-					c.Logger.Errorf("send email code to %s error: %v", phoneNumber, err2)
+					c.Logger.Errorf("send verify code to %s error: %v", phoneNumber, err2)
 					return status.Error(mtproto.ErrInternal, "send code failed")
 				}
-				codeData2.SentCodeType = model.SentCodeTypeEmailCode
+				if strings.Contains(phoneNumber, "@") {
+					codeData2.SentCodeType = model.SentCodeTypeEmailCode
+				} else {
+					codeData2.SentCodeType = model.SentCodeTypeSms
+				}
 				codeData2.NextCodeType = model.CodeTypeSms
 				codeData2.State = model.CodeStateSent
 				codeData2.PhoneCodeExtraData = extraData

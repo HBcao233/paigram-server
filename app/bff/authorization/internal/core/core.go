@@ -53,6 +53,45 @@ func New(ctx context.Context, svcCtx *svc.ServiceContext) *AuthorizationCore {
 	}
 }
 
+func isAllDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// telegramUserIdFromPhone accepts a Telegram user_id in the phone_number field.
+// Raw digits (without a leading '+') are treated as a Telegram user_id even if
+// they could also look like a local phone number. A '+' prefixed number is only
+// treated as a Telegram user_id when it is not a valid phone number.
+func telegramUserIdFromPhone(phone string) (string, bool) {
+	phone = strings.ReplaceAll(phone, " ", "")
+	if phone == "" || strings.Contains(phone, "@") {
+		return "", false
+	}
+
+	if !strings.HasPrefix(phone, "+") {
+		if isAllDigits(phone) && len(phone) <= 13 && phone != "0" {
+			return phone, true
+		}
+		return "", false
+	}
+
+	digits := strings.TrimPrefix(phone, "+")
+	if !isAllDigits(digits) || len(digits) > 13 || digits == "0" {
+		return "", false
+	}
+	if _, err := phonenumber.MakePhoneNumberHelper(phone, ""); err == nil {
+		return "", false
+	}
+	return digits, true
+}
+
 func checkPhoneNumberInvalid(phone string) (string, string, error) {
 	// 3. check number
 	// 3.1. empty
@@ -75,6 +114,11 @@ func checkPhoneNumberInvalid(phone string) (string, string, error) {
 			return "", "", mtproto.ErrPhoneNumberInvalid
 		}
 		return "", emailAddress, nil
+	}
+
+	// Telegram user_id login: accept the numeric Telegram account id as phone_number.
+	if userID, ok := telegramUserIdFromPhone(phone); ok {
+		return "", userID, nil
 	}
 
 	if phone == "+42400" ||
