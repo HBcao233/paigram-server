@@ -37,6 +37,11 @@ MediaClient:
     Hosts:
       - etcd:2379
     Key: service.media
+ChatClient:
+  Etcd:
+    Hosts:
+      - etcd:2379
+    Key: service.biz_service
 IdgenClient:
   Etcd:
     Hosts:

@@ -39,6 +39,9 @@ func (c *ChannelCore) ChannelCheckChatInvite(in *channelpb.TLChannelCheckChatInv
 		return nil, err
 	}
 	if err = ensureActiveChannel(m); err != nil {
+		if errors.Is(err, mtproto.ErrChannelInvalid) {
+			return nil, mtproto.ErrInviteHashInvalid
+		}
 		return nil, err
 	}
 	if invite.AdminId != 0 {

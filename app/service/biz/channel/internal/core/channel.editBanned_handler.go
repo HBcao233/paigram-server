@@ -47,43 +47,62 @@ func (c *ChannelCore) ChannelEditBanned(in *channelpb.TLChannelEditBanned) (*cha
 		}
 	}
 
-	targetBanned := target.GetPredicateName() == mtproto.Predicate_channelParticipantBanned
-	targetActive := m.IsParticipant(in.UserId)
-	if !isBan {
-		if targetBanned {
-			if !noBanRights {
-				return nil, mtproto.ErrUserNotParticipant
-			}
-		} else if !targetActive {
-			return nil, mtproto.ErrUserNotParticipant
-		} else if target.GetPredicateName() == mtproto.Predicate_channelParticipantAdmin {
-			return nil, mtproto.ErrChatAdminRequired
-		}
-	}
-
-	participantType := int32(mtproto.ChatMemberNormal)
-	state := int32(mtproto.ChatMemberStateNormal)
-	leftAt := int64(0)
-	kickedAt := int64(0)
-	var countDelta int32
-	if isBan {
-		participantType = mtproto.ChatMemberBanned
-		state = mtproto.ChatMemberStateKicked
-		kickedAt = now
-		if targetActive {
-			countDelta = -1
-		}
-	} else if targetBanned {
-		// 解封只移除封禁，不应把用户恢复为频道成员。
-		state = mtproto.ChatMemberStateLeft
-		leftAt = now
-	} else if noBanRights {
-		// 解除已有发言/媒体等限制，保持正常成员状态。
-		state = mtproto.ChatMemberStateNormal
-	}
-
 	err = c.execTx(c.channelCacheKeys(in.ChannelId, in.UserId), func(tx *sqlx.Tx, result *sqlx.StoreResult) {
-		if _, err2 := c.svcCtx.Dao.ChannelParticipantsDAO.UpdateParticipantTx(
+		if err2 := c.lockActiveChannelTx(tx, in.ChannelId); err2 != nil {
+			result.Err = err2
+			return
+		}
+		existing, err2 := c.svcCtx.Dao.ChannelParticipantsDAO.SelectByChannelAndUserForUpdateTx(tx, in.ChannelId, in.UserId)
+		if err2 != nil {
+			result.Err = err2
+			return
+		}
+		if existing == nil {
+			result.Err = mtproto.ErrUserNotParticipant
+			return
+		}
+		if existing.ParticipantType == mtproto.ChatMemberCreator ||
+			(existing.ParticipantType == mtproto.ChatMemberAdmin && !m.IsCreator(in.OperatorId)) {
+			result.Err = mtproto.ErrChatAdminRequired
+			return
+		}
+
+		targetBanned := existing.ParticipantType == mtproto.ChatMemberBanned
+		targetActive := existing.State == mtproto.ChatMemberStateNormal
+		if !isBan {
+			if !targetActive {
+				if !targetBanned || !noBanRights {
+					result.Err = mtproto.ErrUserNotParticipant
+					return
+				}
+			} else if existing.ParticipantType == mtproto.ChatMemberAdmin {
+				result.Err = mtproto.ErrChatAdminRequired
+				return
+			}
+		}
+
+		participantType := int32(mtproto.ChatMemberNormal)
+		state := int32(mtproto.ChatMemberStateNormal)
+		leftAt := int64(0)
+		kickedAt := int64(0)
+		var countDelta int32
+		if isBan {
+			participantType = mtproto.ChatMemberBanned
+			state = mtproto.ChatMemberStateKicked
+			kickedAt = now
+			if targetActive {
+				countDelta = -1
+			}
+		} else if targetBanned && !targetActive {
+			// 解封只移除封禁，不应把用户恢复为频道成员。
+			state = mtproto.ChatMemberStateLeft
+			leftAt = now
+		} else if noBanRights {
+			// 解除已有发言/媒体等限制，保持正常成员状态。
+			state = mtproto.ChatMemberStateNormal
+		}
+
+		if _, err2 = c.svcCtx.Dao.ChannelParticipantsDAO.UpdateParticipantTx(
 			tx,
 			participantType,
 			0,
@@ -91,7 +110,7 @@ func (c *ChannelCore) ChannelEditBanned(in *channelpb.TLChannelEditBanned) (*cha
 			state,
 			leftAt,
 			kickedAt,
-			target.GetRank().GetValue(),
+			existing.Rank,
 			in.ChannelId,
 			in.UserId,
 		); err2 != nil {
@@ -99,17 +118,17 @@ func (c *ChannelCore) ChannelEditBanned(in *channelpb.TLChannelEditBanned) (*cha
 			return
 		}
 		if countDelta != 0 {
-			if _, err2 := c.svcCtx.Dao.ChannelsDAO.UpdateParticipantCountDeltaTx(tx, countDelta, now, in.ChannelId); err2 != nil {
+			if _, err2 = c.svcCtx.Dao.ChannelsDAO.UpdateParticipantCountDeltaTx(tx, countDelta, now, in.ChannelId); err2 != nil {
 				result.Err = err2
 				return
 			}
 		} else {
-			if _, err2 := c.svcCtx.Dao.ChannelsDAO.TouchTx(tx, now, in.ChannelId); err2 != nil {
+			if _, err2 = c.svcCtx.Dao.ChannelsDAO.TouchTx(tx, now, in.ChannelId); err2 != nil {
 				result.Err = err2
 				return
 			}
 		}
-		if _, err2 := c.bumpPtsTx(tx, in.ChannelId); err2 != nil {
+		if _, err2 = c.bumpPtsTx(tx, in.ChannelId); err2 != nil {
 			result.Err = err2
 			return
 		}

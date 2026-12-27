@@ -1,6 +1,8 @@
 package core
 
 import (
+	"sort"
+
 	"github.com/teamgram/marmota/pkg/stores/sqlx"
 	"github.com/teamgram/proto/mtproto"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
@@ -37,11 +39,16 @@ func (c *ChannelCore) ChannelInviteToChannel(in *channelpb.TLChannelInviteToChan
 	if len(userIds) == 0 {
 		return c.loadMutableChannel(in.ChannelId, in.OperatorId)
 	}
+	sort.Slice(userIds, func(i, j int) bool { return userIds[i] < userIds[j] })
 
 	// 开启入群审批时，普通成员的邀请需要进入待审批队列，不能直接插入成员。
 	if !m.IsAdmin(in.OperatorId) && m.JoinRequest() {
 		var hasPending bool
 		err = c.execTx(nil, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
+			if err2 := c.lockActiveChannelTx(tx, in.ChannelId); err2 != nil {
+				result.Err = err2
+				return
+			}
 			for _, userId := range userIds {
 				existing, err2 := c.svcCtx.Dao.ChannelParticipantsDAO.SelectByChannelAndUserForUpdateTx(tx, in.ChannelId, userId)
 				if err2 != nil {
@@ -49,7 +56,8 @@ func (c *ChannelCore) ChannelInviteToChannel(in *channelpb.TLChannelInviteToChan
 					return
 				}
 				if existing != nil {
-					if existing.ParticipantType == mtproto.ChatMemberBanned || existing.State == mtproto.ChatMemberStateKicked {
+					if (existing.ParticipantType == mtproto.ChatMemberBanned && existing.State != mtproto.ChatMemberStateNormal) ||
+						existing.State == mtproto.ChatMemberStateKicked {
 						result.Err = mtproto.ErrChatWriteForbidden
 						return
 					}
@@ -58,7 +66,7 @@ func (c *ChannelCore) ChannelInviteToChannel(in *channelpb.TLChannelInviteToChan
 					}
 				}
 				hasPending = true
-				if _, err2 = c.svcCtx.Dao.ChannelJoinRequestsDAO.InsertIgnorePendingTx(tx, in.ChannelId, userId, 0, now); err2 != nil {
+				if _, err2 = c.ensureJoinRequestPendingTx(tx, in.ChannelId, userId, 0, now); err2 != nil {
 					result.Err = err2
 					return
 				}
@@ -78,6 +86,10 @@ func (c *ChannelCore) ChannelInviteToChannel(in *channelpb.TLChannelInviteToChan
 
 	var added int32
 	err = c.execTx(c.channelCacheKeys(in.ChannelId, userIds...), func(tx *sqlx.Tx, result *sqlx.StoreResult) {
+		if err2 := c.lockActiveChannelTx(tx, in.ChannelId); err2 != nil {
+			result.Err = err2
+			return
+		}
 		for _, userId := range userIds {
 			existing, err2 := c.svcCtx.Dao.ChannelParticipantsDAO.SelectByChannelAndUserForUpdateTx(tx, in.ChannelId, userId)
 			if err2 != nil {
@@ -85,7 +97,8 @@ func (c *ChannelCore) ChannelInviteToChannel(in *channelpb.TLChannelInviteToChan
 				return
 			}
 			if existing != nil {
-				if existing.ParticipantType == mtproto.ChatMemberBanned || existing.State == mtproto.ChatMemberStateKicked {
+				if (existing.ParticipantType == mtproto.ChatMemberBanned && existing.State != mtproto.ChatMemberStateNormal) ||
+					existing.State == mtproto.ChatMemberStateKicked {
 					result.Err = mtproto.ErrChatWriteForbidden
 					return
 				}

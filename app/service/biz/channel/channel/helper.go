@@ -159,11 +159,15 @@ func (m *MutableChannel) IsParticipant(userId int64) bool {
 	if !ok {
 		return false
 	}
-	if p.GetPredicateName() == mtproto.Predicate_channelParticipantLeft ||
-		p.GetPredicateName() == mtproto.Predicate_channelParticipantBanned {
+	switch p.GetPredicateName() {
+	case mtproto.Predicate_channelParticipantLeft:
 		return false
+	case mtproto.Predicate_channelParticipantBanned:
+		// left=false 表示仍留在频道但被限制（禁言、禁止邀请等）。
+		return !p.GetLeft()
+	default:
+		return true
 	}
-	return true
 }
 
 func (m *MutableChannel) IsBanned(userId int64) bool {
@@ -171,7 +175,7 @@ func (m *MutableChannel) IsBanned(userId int64) bool {
 	if !ok {
 		return false
 	}
-	return p.GetPredicateName() == mtproto.Predicate_channelParticipantBanned
+	return p.GetPredicateName() == mtproto.Predicate_channelParticipantBanned && p.GetLeft()
 }
 
 func (m *MutableChannel) IsLeft(userId int64) bool {
@@ -179,7 +183,10 @@ func (m *MutableChannel) IsLeft(userId int64) bool {
 	if !ok {
 		return false
 	}
-	return p.GetPredicateName() == mtproto.Predicate_channelParticipantLeft
+	if p.GetPredicateName() == mtproto.Predicate_channelParticipantLeft {
+		return true
+	}
+	return p.GetPredicateName() == mtproto.Predicate_channelParticipantBanned && p.GetLeft()
 }
 
 func (m *MutableChannel) JoinRequest() bool {
@@ -218,6 +225,11 @@ func (m *MutableChannel) CanInvite(userId int64) bool {
 	if p.GetPredicateName() == mtproto.Predicate_channelParticipantCreator {
 		return true
 	}
+	// 成员级限制优先于管理员/默认权限判断。
+	now := int32(time.Now().Unix())
+	if p.GetBannedRights() != nil && !p.GetBannedRights().CanInviteUsers(now) {
+		return false
+	}
 	if p.GetPredicateName() == mtproto.Predicate_channelParticipantAdmin {
 		if p.GetAdminRights().GetInviteUsers() {
 			return true
@@ -233,7 +245,7 @@ func (m *MutableChannel) CanInvite(userId int64) bool {
 		if rights == nil {
 			return true
 		}
-		return rights.CanInviteUsers(int32(time.Now().Unix()))
+		return rights.CanInviteUsers(now)
 	}
 	return false
 }

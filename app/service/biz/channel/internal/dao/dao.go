@@ -5,6 +5,7 @@ import (
 	"github.com/teamgram/marmota/pkg/stores/sqlc"
 	"github.com/teamgram/marmota/pkg/stores/sqlx"
 	"github.com/teamgram/teamgram-server/app/service/biz/channel/internal/config"
+	chat_client "github.com/teamgram/teamgram-server/app/service/biz/chat/client"
 	media_client "github.com/teamgram/teamgram-server/app/service/media/client"
 )
 
@@ -12,6 +13,7 @@ type Dao struct {
 	*Mysql
 	sqlc.CachedConn
 	media_client.MediaClient
+	chat_client.ChatClient
 }
 
 func New(c config.Config) *Dao {
@@ -20,5 +22,6 @@ func New(c config.Config) *Dao {
 		Mysql:       newMysqlDao(db),
 		CachedConn:  sqlc.NewConn(db, c.Cache),
 		MediaClient: media_client.NewMediaClient(rpcx.GetCachedRpcClient(c.MediaClient)),
+		ChatClient:  chat_client.NewChatClient(rpcx.GetCachedRpcClient(c.ChatClient)),
 	}
 }

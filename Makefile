@@ -13,7 +13,7 @@ gitTreeState=$(shell if git status|grep -q 'clean';then echo clean; else echo di
 
 ldflags="-s -w -X ${versionDir}.gitTag=${gitTag} -X ${versionDir}.buildDate=${buildDate} -X ${versionDir}.gitCommit=${gitCommit} -X ${versionDir}.gitTreeState=${gitTreeState} -X ${versionDir}.version=${VERSION} -X ${versionDir}.gitBranch=${gitBranch}"
 
-all: idgen status dfs media authsession biz msg sync bff session gnetway
+all: idgen status dfs media authsession biz channel msg sync bff session gnetway
 
 idgen:
 	@echo "build idgen..."
@@ -38,6 +38,10 @@ authsession:
 biz:
 	@echo "build biz..."
 	@go build -ldflags ${ldflags} -o teamgramd/bin/biz -tags=jsoniter app/service/biz/biz/cmd/biz/*.go
+
+channel:
+	@echo "build channel..."
+	@go build -ldflags ${ldflags} -o teamgramd/bin/channel -tags=jsoniter app/service/biz/channel/cmd/channel/*.go
 
 #msgtransfer:
 #	@echo "build msgtransfer..."
@@ -74,6 +78,7 @@ clean:
 	@rm -rf teamgramd/bin/media
 	@rm -rf teamgramd/bin/authsession
 	@rm -rf teamgramd/bin/biz
+	@rm -rf teamgramd/bin/channel
 	@rm -rf teamgramd/bin/msgtransfer
 	@rm -rf teamgramd/bin/msg
 	@rm -rf teamgramd/bin/sync

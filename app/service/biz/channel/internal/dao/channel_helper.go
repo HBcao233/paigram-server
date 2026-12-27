@@ -70,10 +70,27 @@ func (d *Dao) MakeChannelFullByDO(do *dataobject.ChannelsDO, pts int32, photo *m
 	return mtproto.MakeTLChannelFull(full).To_ChatFull()
 }
 
+func participantDateByDO(do *dataobject.ChannelParticipantsDO) int32 {
+	switch {
+	case do.ParticipantType == mtproto.ChatMemberBanned && do.KickedAt != 0:
+		return int32(do.KickedAt)
+	case do.State == mtproto.ChatMemberStateLeft && do.LeftAt != 0:
+		return int32(do.LeftAt)
+	case do.State == mtproto.ChatMemberStateKicked && do.KickedAt != 0:
+		return int32(do.KickedAt)
+	case do.KickedAt != 0:
+		return int32(do.KickedAt)
+	case do.LeftAt != 0:
+		return int32(do.LeftAt)
+	default:
+		return int32(do.JoinedAt)
+	}
+}
+
 func (d *Dao) MakeChannelParticipantByDO(do *dataobject.ChannelParticipantsDO) *mtproto.ChannelParticipant {
 	participant := &mtproto.ChannelParticipant{
 		UserId:          do.UserId,
-		Date:            int32(do.JoinedAt),
+		Date:            participantDateByDO(do),
 		InviterId_INT64: do.InviterUserId,
 		Rank:            makeFlagsString(do.Rank),
 		Left:            do.State == mtproto.ChatMemberStateLeft || do.State == mtproto.ChatMemberStateKicked,
@@ -93,9 +110,11 @@ func (d *Dao) MakeChannelParticipantByDO(do *dataobject.ChannelParticipantsDO) *
 		if participant.BannedRights == nil {
 			participant.BannedRights = mtproto.MakeDefaultBannedRights()
 		}
+		participant.Left = do.State == mtproto.ChatMemberStateLeft || do.State == mtproto.ChatMemberStateKicked
 		participant.Peer = mtproto.MakeTLPeerUser(&mtproto.Peer{UserId: do.UserId}).To_Peer()
 		return mtproto.MakeTLChannelParticipantBanned(participant).To_ChannelParticipant()
 	case do.State == mtproto.ChatMemberStateLeft || do.State == mtproto.ChatMemberStateKicked:
+		participant.Left = true
 		participant.Peer = mtproto.MakeTLPeerUser(&mtproto.Peer{UserId: do.UserId}).To_Peer()
 		return mtproto.MakeTLChannelParticipantLeft(participant).To_ChannelParticipant()
 	case do.ParticipantType == mtproto.ChatMemberCreator:
@@ -105,9 +124,15 @@ func (d *Dao) MakeChannelParticipantByDO(do *dataobject.ChannelParticipantsDO) *
 		return mtproto.MakeTLChannelParticipantCreator(participant).To_ChannelParticipant()
 	case do.ParticipantType == mtproto.ChatMemberAdmin:
 		if participant.AdminRights == nil {
-			participant.AdminRights = mtproto.MakeDefaultChatAdminRights()
+			participant.AdminRights = mtproto.MakeTLChatAdminRights(&mtproto.ChatAdminRights{}).To_ChatAdminRights()
 		}
 		return mtproto.MakeTLChannelParticipantAdmin(participant).To_ChannelParticipant()
+	case do.BannedRights != 0:
+		// 仅限制发言/邀请等但仍留在频道的成员，需用 channelParticipantBanned 保留 banned_rights，
+		// 通过 left=false 与真正被踢出的成员区分。
+		participant.Left = false
+		participant.Peer = mtproto.MakeTLPeerUser(&mtproto.Peer{UserId: do.UserId}).To_Peer()
+		return mtproto.MakeTLChannelParticipantBanned(participant).To_ChannelParticipant()
 	default:
 		return mtproto.MakeTLChannelParticipant(participant).To_ChannelParticipant()
 	}

@@ -39,6 +39,9 @@ func (c *ChannelCore) ChannelImportChatInvite(in *channelpb.TLChannelImportChatI
 		return nil, err
 	}
 	if err = ensureActiveChannel(m); err != nil {
+		if errors.Is(err, mtproto.ErrChannelInvalid) {
+			return nil, mtproto.ErrInviteHashInvalid
+		}
 		return nil, err
 	}
 	if invite.AdminId != 0 {
@@ -56,13 +59,17 @@ func (c *ChannelCore) ChannelImportChatInvite(in *channelpb.TLChannelImportChatI
 	if invite.RequestNeeded {
 		var alreadyParticipant bool
 		err = c.execTx(nil, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
+			if err2 := c.lockActiveChannelTx(tx, invite.ChannelId); err2 != nil {
+				result.Err = err2
+				return
+			}
 			existing, err2 := c.svcCtx.Dao.ChannelParticipantsDAO.SelectByChannelAndUserForUpdateTx(tx, invite.ChannelId, in.SelfId)
 			if err2 != nil {
 				result.Err = err2
 				return
 			}
 			if existing != nil {
-				if existing.ParticipantType == mtproto.ChatMemberBanned {
+				if existing.ParticipantType == mtproto.ChatMemberBanned && existing.State != mtproto.ChatMemberStateNormal {
 					result.Err = mtproto.ErrChatWriteForbidden
 					return
 				}
@@ -71,12 +78,12 @@ func (c *ChannelCore) ChannelImportChatInvite(in *channelpb.TLChannelImportChatI
 					return
 				}
 			}
-			rowsAffected, err2 := c.svcCtx.Dao.ChannelJoinRequestsDAO.InsertIgnorePendingTx(tx, invite.ChannelId, in.SelfId, invite.Id, now)
+			created, err2 := c.ensureJoinRequestPendingTx(tx, invite.ChannelId, in.SelfId, invite.Id, now)
 			if err2 != nil {
 				result.Err = err2
 				return
 			}
-			if rowsAffected > 0 {
+			if created {
 				if _, err2 = c.svcCtx.Dao.ChannelInvitesDAO.IncrementRequestedTx(tx, invite.Id); err2 != nil {
 					result.Err = err2
 					return
@@ -93,13 +100,17 @@ func (c *ChannelCore) ChannelImportChatInvite(in *channelpb.TLChannelImportChatI
 	}
 
 	err = c.execTx(c.channelCacheKeys(invite.ChannelId, in.SelfId), func(tx *sqlx.Tx, result *sqlx.StoreResult) {
+		if err2 := c.lockActiveChannelTx(tx, invite.ChannelId); err2 != nil {
+			result.Err = err2
+			return
+		}
 		existing, err2 := c.svcCtx.Dao.ChannelParticipantsDAO.SelectByChannelAndUserForUpdateTx(tx, invite.ChannelId, in.SelfId)
 		if err2 != nil {
 			result.Err = err2
 			return
 		}
 		if existing != nil {
-			if existing.ParticipantType == mtproto.ChatMemberBanned {
+			if existing.ParticipantType == mtproto.ChatMemberBanned && existing.State != mtproto.ChatMemberStateNormal {
 				result.Err = mtproto.ErrChatWriteForbidden
 				return
 			}

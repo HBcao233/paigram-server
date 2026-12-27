@@ -17,22 +17,25 @@ func (c *ChannelCore) ChannelLeaveChannel(in *channelpb.TLChannelLeaveChannel) (
 	if err = ensureActiveChannel(m); err != nil {
 		return nil, err
 	}
-	p, ok := m.GetChannelParticipant(in.UserId)
-	if !ok {
+	if _, ok := m.GetChannelParticipant(in.UserId); !ok {
 		return nil, mtproto.ErrUserNotParticipant
 	}
-	if p.GetPredicateName() == mtproto.Predicate_channelParticipantCreator {
+	if m.IsCreator(in.UserId) {
 		return nil, mtproto.ErrChatAdminRequired
 	}
-	if p.GetPredicateName() == mtproto.Predicate_channelParticipantBanned {
+	if m.IsBanned(in.UserId) {
 		return nil, mtproto.ErrChatWriteForbidden
 	}
-	if p.GetPredicateName() == mtproto.Predicate_channelParticipantLeft {
+	if !m.IsParticipant(in.UserId) {
 		return c.loadMutableChannel(in.ChannelId, in.UserId)
 	}
 
 	now := unixNow()
 	err = c.execTx(c.channelCacheKeys(in.ChannelId, in.UserId), func(tx *sqlx.Tx, result *sqlx.StoreResult) {
+		if err2 := c.lockActiveChannelTx(tx, in.ChannelId); err2 != nil {
+			result.Err = err2
+			return
+		}
 		existing, err2 := c.svcCtx.Dao.ChannelParticipantsDAO.SelectByChannelAndUserForUpdateTx(tx, in.ChannelId, in.UserId)
 		if err2 != nil {
 			result.Err = err2
@@ -42,7 +45,7 @@ func (c *ChannelCore) ChannelLeaveChannel(in *channelpb.TLChannelLeaveChannel) (
 			result.Err = mtproto.ErrUserNotParticipant
 			return
 		}
-		if existing.ParticipantType == mtproto.ChatMemberBanned {
+		if existing.ParticipantType == mtproto.ChatMemberBanned && existing.State != mtproto.ChatMemberStateNormal {
 			result.Err = mtproto.ErrChatWriteForbidden
 			return
 		}

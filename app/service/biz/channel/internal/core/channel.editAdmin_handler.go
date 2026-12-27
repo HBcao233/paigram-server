@@ -57,7 +57,25 @@ func (c *ChannelCore) ChannelEditAdmin(in *channelpb.TLChannelEditAdmin) (*chann
 	}
 
 	err = c.execTx(c.channelCacheKeys(in.ChannelId, in.UserId), func(tx *sqlx.Tx, result *sqlx.StoreResult) {
-		if _, err2 := c.svcCtx.Dao.ChannelParticipantsDAO.UpdateParticipantTx(
+		if err2 := c.lockActiveChannelTx(tx, in.ChannelId); err2 != nil {
+			result.Err = err2
+			return
+		}
+		existing, err2 := c.svcCtx.Dao.ChannelParticipantsDAO.SelectByChannelAndUserForUpdateTx(tx, in.ChannelId, in.UserId)
+		if err2 != nil {
+			result.Err = err2
+			return
+		}
+		if existing == nil || existing.State != mtproto.ChatMemberStateNormal || existing.ParticipantType == mtproto.ChatMemberBanned {
+			result.Err = mtproto.ErrUserNotParticipant
+			return
+		}
+		if existing.ParticipantType == mtproto.ChatMemberCreator ||
+			(!m.IsCreator(in.OperatorId) && existing.ParticipantType == mtproto.ChatMemberAdmin) {
+			result.Err = mtproto.ErrChatAdminRequired
+			return
+		}
+		if _, err2 = c.svcCtx.Dao.ChannelParticipantsDAO.UpdateParticipantTx(
 			tx,
 			participantType,
 			adminRights,
@@ -65,7 +83,7 @@ func (c *ChannelCore) ChannelEditAdmin(in *channelpb.TLChannelEditAdmin) (*chann
 			mtproto.ChatMemberStateNormal,
 			0,
 			0,
-			target.GetRank().GetValue(),
+			existing.Rank,
 			in.ChannelId,
 			in.UserId,
 		); err2 != nil {

@@ -81,6 +81,7 @@ func (s *Server) Initialize() error {
 				Mysql:         c.Mysql,
 				Cache:         c.Cache,
 				MediaClient:   c.MediaClient,
+				ChatClient:    c.ChatClient,
 			}))
 
 		// code_helper

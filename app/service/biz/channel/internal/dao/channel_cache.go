@@ -53,7 +53,10 @@ func (d *Dao) getChannelData(ctx context.Context, channelId int64) (*ChannelCach
 
 			var photo *mtproto.Photo
 			if do.PhotoId != 0 {
-				photo, _ = d.MediaClient.MediaGetPhoto(ctx, &media.TLMediaGetPhoto{PhotoId: do.PhotoId})
+				photo, err = d.MediaClient.MediaGetPhoto(ctx, &media.TLMediaGetPhoto{PhotoId: do.PhotoId})
+				if err != nil {
+					return err
+				}
 			}
 
 			data := v.(*ChannelCacheData)

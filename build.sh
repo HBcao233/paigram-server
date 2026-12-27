@@ -28,6 +28,10 @@ echo "build biz ..."
 cd ${TEAMGRAMAPP}/service/biz/biz/cmd/biz
 go build -o ${INSTALL}/bin/biz
 
+echo "build channel ..."
+cd ${TEAMGRAMAPP}/service/biz/channel/cmd/channel
+go build -o ${INSTALL}/bin/channel
+
 echo "build msg ..."
 cd ${TEAMGRAMAPP}/messenger/msg/cmd/msg
 go build -o ${INSTALL}/bin/msg

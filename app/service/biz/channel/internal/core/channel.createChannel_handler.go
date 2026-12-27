@@ -93,14 +93,12 @@ func (c *ChannelCore) ChannelCreateChannel(in *channelpb.TLChannelCreateChannel)
 			result.Err = err2
 			return
 		}
-		_, _, err2 = c.svcCtx.Dao.ChannelInvitesDAO.InsertTx(tx, &dataobject.ChannelInvitesDO{
+		result.Err = c.insertInviteTx(tx, &dataobject.ChannelInvitesDO{
 			ChannelId: channelDO.Id,
 			AdminId:   in.CreatorId,
-			Link:      channelpb.GenChannelInviteHash(),
 			Permanent: true,
 			Date2:     now,
 		})
-		result.Err = err2
 	})
 	if err != nil {
 		c.Logger.Errorf("channel.createChannel - error: %v", err)

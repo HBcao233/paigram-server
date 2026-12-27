@@ -34,7 +34,6 @@ func (c *ChannelCore) ChannelExportChatInvite(in *channelpb.TLChannelExportChatI
 	do := &dataobject.ChannelInvitesDO{
 		ChannelId:     in.ChannelId,
 		AdminId:       in.AdminId,
-		Link:          channelpb.GenChannelInviteHash(),
 		Permanent:     in.ExpireDate == 0 && in.UsageLimit == 0,
 		Revoked:       false,
 		RequestNeeded: in.RequestNeeded,
@@ -44,13 +43,17 @@ func (c *ChannelCore) ChannelExportChatInvite(in *channelpb.TLChannelExportChatI
 		Date2:         now,
 	}
 	err = c.execTx(nil, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
+		if err2 := c.lockActiveChannelTx(tx, in.ChannelId); err2 != nil {
+			result.Err = err2
+			return
+		}
 		if in.LegacyRevokePermanent {
 			if _, err2 := c.svcCtx.Dao.ChannelInvitesDAO.RevokePermanentTx(tx, in.ChannelId); err2 != nil {
 				result.Err = err2
 				return
 			}
 		}
-		if _, _, err2 := c.svcCtx.Dao.ChannelInvitesDAO.InsertTx(tx, do); err2 != nil {
+		if err2 := c.insertInviteTx(tx, do); err2 != nil {
 			result.Err = err2
 			return
 		}

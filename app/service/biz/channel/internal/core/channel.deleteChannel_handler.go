@@ -21,6 +21,19 @@ func (c *ChannelCore) ChannelDeleteChannel(in *channelpb.TLChannelDeleteChannel)
 	now := unixNow()
 	keys := c.channelCacheKeys(in.ChannelId, m.ChannelParticipantsIDs()...)
 	err = c.execTx(keys, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
+		channelDO, err2 := c.svcCtx.Dao.ChannelsDAO.SelectForUpdateTx(tx, in.ChannelId)
+		if err2 != nil {
+			result.Err = err2
+			return
+		}
+		if channelDO == nil || channelDO.Deactivated {
+			result.Err = mtproto.ErrChannelInvalid
+			return
+		}
+		if channelDO.CreatorUserId != in.OperatorId {
+			result.Err = mtproto.ErrChatAdminRequired
+			return
+		}
 		if _, err2 := c.svcCtx.Dao.ChannelsDAO.UpdateParticipantCountTx(tx, 0, now, in.ChannelId); err2 != nil {
 			result.Err = err2
 			return

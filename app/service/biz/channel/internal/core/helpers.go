@@ -51,6 +51,51 @@ func (c *ChannelCore) execTx(keys []string, fn func(tx *sqlx.Tx, result *sqlx.St
 	return err
 }
 
+func (c *ChannelCore) lockActiveChannelTx(tx *sqlx.Tx, channelId int64) error {
+	do, err := c.svcCtx.Dao.ChannelsDAO.SelectForUpdateTx(tx, channelId)
+	if err != nil {
+		return err
+	}
+	if do == nil || do.Deactivated {
+		return mtproto.ErrChannelInvalid
+	}
+	return nil
+}
+
+func (c *ChannelCore) insertInviteTx(tx *sqlx.Tx, do *dataobject.ChannelInvitesDO) error {
+	var err error
+	for i := 0; i < 5; i++ {
+		do.Link = channelpb.GenChannelInviteHash()
+		_, _, err = c.svcCtx.Dao.ChannelInvitesDAO.InsertTx(tx, do)
+		if err == nil {
+			return nil
+		}
+		if !sqlx.IsDuplicate(err) {
+			return err
+		}
+	}
+	return err
+}
+
+func (c *ChannelCore) ensureJoinRequestPendingTx(tx *sqlx.Tx, channelId, userId, inviteId, now int64) (bool, error) {
+	req, err := c.svcCtx.Dao.ChannelJoinRequestsDAO.SelectByChannelAndUserForUpdateTx(tx, channelId, userId)
+	if err != nil {
+		return false, err
+	}
+	if req == nil {
+		rowsAffected, err2 := c.svcCtx.Dao.ChannelJoinRequestsDAO.InsertIgnorePendingTx(tx, channelId, userId, inviteId, now)
+		return rowsAffected > 0, err2
+	}
+	if req.State == 0 {
+		return false, nil
+	}
+	_, err = c.svcCtx.Dao.ChannelJoinRequestsDAO.ResetPendingTx(tx, req.Id, inviteId, now)
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func (c *ChannelCore) makeParticipantDO(channelId, userId int64, participantType int32, inviterId int64, isBot bool, adminRights int64, now int64) *dataobject.ChannelParticipantsDO {
 	return &dataobject.ChannelParticipantsDO{
 		ChannelId:       channelId,

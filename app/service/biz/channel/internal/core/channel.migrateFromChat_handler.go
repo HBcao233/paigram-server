@@ -7,12 +7,27 @@ import (
 	"github.com/teamgram/proto/mtproto"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
 	"github.com/teamgram/teamgram-server/app/service/biz/channel/internal/dal/dataobject"
+	chatpb "github.com/teamgram/teamgram-server/app/service/biz/chat/chat"
 )
 
+func (c *ChannelCore) markChatMigrated(chat *mtproto.MutableChat, m *channelpb.MutableChannel) error {
+	if chat == nil || m == nil || m.Channel == nil {
+		return mtproto.ErrChatIdInvalid
+	}
+	_, err := c.svcCtx.Dao.ChatClient.ChatMigratedToChannel(c.ctx, &chatpb.TLChatMigratedToChannel{
+		Chat:       chat,
+		Id:         m.Channel.GetId(),
+		AccessHash: m.Channel.GetAccessHash_FLAGINT64().GetValue(),
+	})
+	if err != nil {
+		c.Logger.Errorf("channel.migrateFromChat - chat.migratedToChannel(%d, %d) error: %v",
+			chat.Id(), m.Channel.GetId(), err)
+		return err
+	}
+	return nil
+}
+
 func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromChat) (*channelpb.MutableChannel, error) {
-	// 注意：本 RPC 没有 operator_id 字段，不包含调用者权限校验。
-	// 上层必须校验调用者对所迁移 chat 的管理员权限，并在迁移成功后调用
-	// chat.migratedToChannel 标记旧 chat 及其参与者。
 	if in.Chat == nil {
 		return nil, mtproto.ErrChatIdInvalid
 	}
@@ -29,14 +44,6 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 		return nil, mtproto.ErrChatIdInvalid
 	}
 
-	if existed, err := c.svcCtx.Dao.ChannelsDAO.SelectByMigratedFromChatId(c.ctx, chatId); err != nil {
-		c.Logger.Errorf("channel.migrateFromChat - error: %v", err)
-		return nil, err
-	} else if existed != nil {
-		return c.loadMutableChannel(existed.Id)
-	}
-
-	now := unixNow()
 	chatInfo := in.Chat.GetChat()
 	chatCreatorId := in.Chat.Creator()
 	var participantCreatorId int64
@@ -67,7 +74,29 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 	if creatorId <= 0 {
 		return nil, mtproto.ErrInputUserDeactivated
 	}
+	// 迁移必须由旧 chat 的创建者发起，避免内部调用方伪造 creator_id 迁移任意 chat。
+	if c.MD == nil || c.MD.GetUserId() != creatorId {
+		return nil, mtproto.ErrChatAdminRequired
+	}
 
+	if existed, err := c.svcCtx.Dao.ChannelsDAO.SelectByMigratedFromChatId(c.ctx, chatId); err != nil {
+		c.Logger.Errorf("channel.migrateFromChat - error: %v", err)
+		return nil, err
+	} else if existed != nil {
+		if existed.CreatorUserId != creatorId {
+			return nil, mtproto.ErrChatAdminRequired
+		}
+		m, err := c.loadMutableChannel(existed.Id)
+		if err != nil {
+			return nil, err
+		}
+		if err = c.markChatMigrated(in.Chat, m); err != nil {
+			return nil, err
+		}
+		return m, nil
+	}
+
+	now := unixNow()
 	var (
 		title      = in.Chat.Title()
 		about      = in.Chat.About()
@@ -76,6 +105,9 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 		noforwards bool
 		rights     = defaultBannedRightsValue(nil)
 	)
+	if title == "" {
+		return nil, mtproto.ErrChatTitleEmpty
+	}
 	if utf8.RuneCountInString(title) > 255 || utf8.RuneCountInString(about) > 255 {
 		return nil, mtproto.ErrInputRequestInvalid
 	}
@@ -134,6 +166,9 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 		if participantType == mtproto.ChatMemberCreator && adminRights == 0 {
 			adminRights = defaultAdminRightsValue()
 		}
+		if participantType == mtproto.ChatMemberAdmin && adminRights == 0 {
+			participantType = mtproto.ChatMemberNormal
+		}
 		joinedAt := p.InvitedAt
 		if joinedAt == 0 {
 			joinedAt = now
@@ -151,11 +186,9 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 			Date2:           now,
 		})
 	}
-	if creatorId > 0 {
-		if _, ok := seen[creatorId]; !ok {
-			seen[creatorId] = struct{}{}
-			participantDOList = append(participantDOList, c.makeParticipantDO(0, creatorId, mtproto.ChatMemberCreator, 0, false, defaultAdminRightsValue(), now))
-		}
+	if _, ok := seen[creatorId]; !ok {
+		seen[creatorId] = struct{}{}
+		participantDOList = append(participantDOList, c.makeParticipantDO(0, creatorId, mtproto.ChatMemberCreator, 0, false, defaultAdminRightsValue(), now))
 	}
 	channelDO.ParticipantCount = int32(len(participantDOList))
 
@@ -167,6 +200,10 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 			return
 		}
 		if existed != nil {
+			if existed.CreatorUserId != creatorId {
+				result.Err = mtproto.ErrChatAdminRequired
+				return
+			}
 			existingId = existed.Id
 			return
 		}
@@ -174,6 +211,10 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 		if err2 != nil {
 			// uk_migrated_from_chat_id 兜底并发迁移：若已存在则读取已有 channel。
 			if existed, selErr := c.svcCtx.Dao.ChannelsDAO.SelectByMigratedFromChatIdForUpdateTx(tx, chatId); selErr == nil && existed != nil {
+				if existed.CreatorUserId != creatorId {
+					result.Err = mtproto.ErrChatAdminRequired
+					return
+				}
 				existingId = existed.Id
 				return
 			}
@@ -193,22 +234,28 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 			result.Err = err2
 			return
 		}
-		_, _, err2 = c.svcCtx.Dao.ChannelInvitesDAO.InsertTx(tx, &dataobject.ChannelInvitesDO{
+		result.Err = c.insertInviteTx(tx, &dataobject.ChannelInvitesDO{
 			ChannelId: channelDO.Id,
 			AdminId:   creatorId,
-			Link:      channelpb.GenChannelInviteHash(),
 			Permanent: true,
 			Date2:     now,
 		})
-		result.Err = err2
 	})
 	if err != nil {
 		c.Logger.Errorf("channel.migrateFromChat - error: %v", err)
 		return nil, err
 	}
+	channelId := channelDO.Id
 	if existingId != 0 {
-		return c.loadMutableChannel(existingId)
+		channelId = existingId
 	}
 
-	return c.loadMutableChannel(channelDO.Id)
+	m, err := c.loadMutableChannel(channelId)
+	if err != nil {
+		return nil, err
+	}
+	if err = c.markChatMigrated(in.Chat, m); err != nil {
+		return nil, err
+	}
+	return m, nil
 }

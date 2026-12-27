@@ -17,25 +17,27 @@ func (c *ChannelCore) ChannelJoinChannel(in *channelpb.TLChannelJoinChannel) (*c
 	if err = ensureActiveChannel(m); err != nil {
 		return nil, err
 	}
-	if p, ok := m.GetChannelParticipant(in.UserId); ok {
-		if p.GetPredicateName() == mtproto.Predicate_channelParticipantBanned {
-			return nil, mtproto.ErrChatWriteForbidden
-		}
-		if p.GetPredicateName() != mtproto.Predicate_channelParticipantLeft {
-			return nil, mtproto.ErrUserAlreadyParticipant
-		}
+	if m.IsBanned(in.UserId) {
+		return nil, mtproto.ErrChatWriteForbidden
+	}
+	if m.IsParticipant(in.UserId) {
+		return nil, mtproto.ErrUserAlreadyParticipant
 	}
 	now := unixNow()
 	if m.JoinRequest() {
 		var alreadyParticipant bool
 		err = c.execTx(nil, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
+			if err2 := c.lockActiveChannelTx(tx, in.ChannelId); err2 != nil {
+				result.Err = err2
+				return
+			}
 			existing, err2 := c.svcCtx.Dao.ChannelParticipantsDAO.SelectByChannelAndUserForUpdateTx(tx, in.ChannelId, in.UserId)
 			if err2 != nil {
 				result.Err = err2
 				return
 			}
 			if existing != nil {
-				if existing.ParticipantType == mtproto.ChatMemberBanned {
+				if existing.ParticipantType == mtproto.ChatMemberBanned && existing.State != mtproto.ChatMemberStateNormal {
 					result.Err = mtproto.ErrChatWriteForbidden
 					return
 				}
@@ -44,7 +46,7 @@ func (c *ChannelCore) ChannelJoinChannel(in *channelpb.TLChannelJoinChannel) (*c
 					return
 				}
 			}
-			if _, err2 = c.svcCtx.Dao.ChannelJoinRequestsDAO.InsertIgnorePendingTx(tx, in.ChannelId, in.UserId, 0, now); err2 != nil {
+			if _, err2 = c.ensureJoinRequestPendingTx(tx, in.ChannelId, in.UserId, 0, now); err2 != nil {
 				result.Err = err2
 				return
 			}
@@ -59,6 +61,10 @@ func (c *ChannelCore) ChannelJoinChannel(in *channelpb.TLChannelJoinChannel) (*c
 	}
 
 	err = c.execTx(c.channelCacheKeys(in.ChannelId, in.UserId), func(tx *sqlx.Tx, result *sqlx.StoreResult) {
+		if err2 := c.lockActiveChannelTx(tx, in.ChannelId); err2 != nil {
+			result.Err = err2
+			return
+		}
 		existing, err2 := c.svcCtx.Dao.ChannelParticipantsDAO.SelectByChannelAndUserForUpdateTx(tx, in.ChannelId, in.UserId)
 		if err2 != nil {
 			result.Err = err2

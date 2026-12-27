@@ -59,6 +59,20 @@ func (dao *ChannelsDAO) Select(ctx context.Context, id int64) (rValue *dataobjec
 	return do, nil
 }
 
+func (dao *ChannelsDAO) SelectForUpdateTx(tx *sqlx.Tx, id int64) (rValue *dataobject.ChannelsDO, err error) {
+	do := &dataobject.ChannelsDO{}
+	query := "select " + channelsFields + " from channels where id = ? for update"
+	err = tx.QueryRowPartial(do, query, id)
+	if err != nil {
+		if !errors.Is(err, sqlx.ErrNotFound) {
+			logx.WithContext(tx.Context()).Errorf("queryx in ChannelsDAO.SelectForUpdateTx(_), error: %v", err)
+			return nil, err
+		}
+		return nil, nil
+	}
+	return do, nil
+}
+
 func (dao *ChannelsDAO) SelectByMigratedFromChatId(ctx context.Context, chatId int64) (rValue *dataobject.ChannelsDO, err error) {
 	do := &dataobject.ChannelsDO{}
 	query := "select " + channelsFields + " from channels where migrated_from_chat_id = ? limit 1"

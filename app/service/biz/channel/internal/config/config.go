@@ -11,4 +11,5 @@ type Config struct {
 	Mysql       sqlx.Config
 	Cache       cache.CacheConf
 	MediaClient zrpc.RpcClientConf
+	ChatClient  zrpc.RpcClientConf
 }

@@ -14,7 +14,7 @@ gitTreeState=$(shell if git status|grep -q 'clean';then echo clean; else echo di
 
 ldflags="-s -w -X ${versionDir}.gitTag=${gitTag} -X ${versionDir}.buildDate=${buildDate} -X ${versionDir}.gitCommit=${gitCommit} -X ${versionDir}.gitTreeState=${gitTreeState} -X ${versionDir}.version=${VERSION} -X ${versionDir}.gitBranch=${gitBranch}"
 
-all: idgen status dfs media authsession biz msg sync bff session gnetway
+all: idgen status dfs media authsession biz channel msg sync bff session gnetway
 
 idgen:
 	@echo "build idgen..."
@@ -39,6 +39,10 @@ authsession:
 biz:
 	@echo "build biz..."
 	@go build -ldflags ${ldflags} -o ${INSTALL}/bin/biz -tags=jsoniter app/service/biz/biz/cmd/biz/*.go
+
+channel:
+	@echo "build channel..."
+	@go build -ldflags ${ldflags} -o ${INSTALL}/bin/channel -tags=jsoniter app/service/biz/channel/cmd/channel/*.go
 
 msg:
 	@echo "build msg..."
@@ -71,6 +75,7 @@ clean:
 	@rm -rf ${INSTALL}/bin/media
 	@rm -rf ${INSTALL}/bin/authsession
 	@rm -rf ${INSTALL}/bin/biz
+	@rm -rf ${INSTALL}/bin/channel
 	@rm -rf ${INSTALL}/bin/msg
 	@rm -rf ${INSTALL}/bin/sync
 	@rm -rf ${INSTALL}/bin/bff

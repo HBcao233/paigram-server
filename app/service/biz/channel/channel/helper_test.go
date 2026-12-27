@@ -1,6 +1,7 @@
 package channel
 
 import (
+	"math"
 	"testing"
 
 	"github.com/teamgram/proto/mtproto"
@@ -89,6 +90,31 @@ func TestMutableChannelCanInviteWithNilDefaultBannedRights(t *testing.T) {
 	}
 	if !m.CanInvite(2002) {
 		t.Fatal("expected nil default banned rights to mean no invite restriction")
+	}
+}
+
+func TestMutableChannelRestrictedMemberCanInviteChecksParticipantRights(t *testing.T) {
+	restricted := mtproto.MakeTLChannelParticipantBanned(&mtproto.ChannelParticipant{
+		UserId:       2004,
+		Left:         false,
+		Peer:         mtproto.MakeTLPeerUser(&mtproto.Peer{UserId: 2004}).To_Peer(),
+		BannedRights: &mtproto.ChatBannedRights{InviteUsers: true, UntilDate: math.MaxInt32},
+	}).To_ChannelParticipant()
+	m := &MutableChannel{
+		Channel: mtproto.MakeTLChannel(&mtproto.Chat{
+			Id:        10,
+			Megagroup: true,
+		}).To_Chat(),
+		ChannelParticipants: []*mtproto.ChannelParticipant{restricted},
+	}
+	if m.IsBanned(2004) {
+		t.Fatal("restricted member should not be treated as kicked")
+	}
+	if !m.IsParticipant(2004) {
+		t.Fatal("restricted member should still be a participant")
+	}
+	if m.CanInvite(2004) {
+		t.Fatal("member banned from inviting must not be able to invite")
 	}
 }
 
