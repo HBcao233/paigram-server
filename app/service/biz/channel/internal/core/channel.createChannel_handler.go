@@ -1,8 +1,6 @@
 package core
 
 import (
-	"math/rand"
-
 	"github.com/teamgram/marmota/pkg/stores/sqlx"
 	"github.com/teamgram/proto/mtproto"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
@@ -14,8 +12,14 @@ func (c *ChannelCore) ChannelCreateChannel(in *channelpb.TLChannelCreateChannel)
 	if in.Title == "" {
 		return nil, mtproto.ErrChatTitleEmpty
 	}
-	if in.CreatorId == 0 {
+	if len(in.Title) > 255 || len(in.About) > 255 {
+		return nil, mtproto.ErrInputRequestInvalid
+	}
+	if in.CreatorId <= 0 {
 		return nil, mtproto.ErrInputUserDeactivated
+	}
+	if in.Megagroup && in.Broadcast {
+		return nil, mtproto.ErrInputRequestInvalid
 	}
 
 	megagroup := in.Megagroup
@@ -26,7 +30,7 @@ func (c *ChannelCore) ChannelCreateChannel(in *channelpb.TLChannelCreateChannel)
 
 	channelDO := &dataobject.ChannelsDO{
 		CreatorUserId:       in.CreatorId,
-		AccessHash:          rand.Int63(),
+		AccessHash:          genAccessHash(),
 		Title:               in.Title,
 		About:               in.About,
 		PhotoId:             in.PhotoId,
@@ -42,12 +46,12 @@ func (c *ChannelCore) ChannelCreateChannel(in *channelpb.TLChannelCreateChannel)
 
 	participantDOList := make([]*dataobject.ChannelParticipantsDO, 0, 1+len(in.UserIdList)+len(in.BotIdList))
 	seen := make(map[int64]struct{}, 1+len(in.UserIdList)+len(in.BotIdList))
-	creatorParticipant := c.makeParticipantDO(0, in.CreatorId, mtproto.ChatMemberCreator, 0, false, 0, now)
+	creatorParticipant := c.makeParticipantDO(0, in.CreatorId, mtproto.ChatMemberCreator, 0, false, defaultAdminRightsValue(), now)
 	participantDOList = append(participantDOList, creatorParticipant)
 	seen[in.CreatorId] = struct{}{}
 
 	for _, userId := range in.UserIdList {
-		if userId == 0 {
+		if userId <= 0 {
 			continue
 		}
 		if _, ok := seen[userId]; ok {
@@ -57,7 +61,7 @@ func (c *ChannelCore) ChannelCreateChannel(in *channelpb.TLChannelCreateChannel)
 		participantDOList = append(participantDOList, c.makeParticipantDO(0, userId, mtproto.ChatMemberNormal, in.CreatorId, false, 0, now))
 	}
 	for _, userId := range in.BotIdList {
-		if userId == 0 {
+		if userId <= 0 {
 			continue
 		}
 		if _, ok := seen[userId]; ok {

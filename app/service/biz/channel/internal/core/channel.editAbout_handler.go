@@ -7,8 +7,14 @@ import (
 )
 
 func (c *ChannelCore) ChannelEditAbout(in *channelpb.TLChannelEditAbout) (*channelpb.MutableChannel, error) {
+	if len(in.About) > 255 {
+		return nil, mtproto.ErrInputRequestInvalid
+	}
 	m, err := c.loadMutableChannel(in.ChannelId, in.OperatorId)
 	if err != nil {
+		return nil, err
+	}
+	if err = ensureActiveChannel(m); err != nil {
 		return nil, err
 	}
 	if !m.CanChangeInfo(in.OperatorId) {
@@ -19,23 +25,19 @@ func (c *ChannelCore) ChannelEditAbout(in *channelpb.TLChannelEditAbout) (*chann
 	}
 
 	now := unixNow()
-	var pts int32
 	err = c.execTx(c.channelCacheKeys(in.ChannelId), func(tx *sqlx.Tx, result *sqlx.StoreResult) {
-		if _, err2 := c.svcCtx.Dao.ChannelsDAO.UpdateAbout(c.ctx, in.About, now, in.ChannelId); err2 != nil {
+		if _, err2 := c.svcCtx.Dao.ChannelsDAO.UpdateAboutTx(tx, in.About, now, in.ChannelId); err2 != nil {
 			result.Err = err2
 			return
 		}
-		pts = c.bumpPtsTx(tx, in.ChannelId)
+		if _, err2 := c.bumpPtsTx(tx, in.ChannelId); err2 != nil {
+			result.Err = err2
+			return
+		}
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	if m.ChannelFull != nil {
-		m.ChannelFull.About = in.About
-		m.ChannelFull.Pts = pts
-	}
-	c.touchChannel(m, now)
-	_ = c.svcCtx.Dao.PutMutableChannel(c.ctx, m)
-	return m, nil
+	return c.loadMutableChannel(in.ChannelId)
 }

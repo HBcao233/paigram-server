@@ -10,8 +10,14 @@ func (c *ChannelCore) ChannelEditTitle(in *channelpb.TLChannelEditTitle) (*chann
 	if in.Title == "" {
 		return nil, mtproto.ErrChatTitleEmpty
 	}
+	if len(in.Title) > 255 {
+		return nil, mtproto.ErrInputRequestInvalid
+	}
 	m, err := c.loadMutableChannel(in.ChannelId, in.OperatorId)
 	if err != nil {
+		return nil, err
+	}
+	if err = ensureActiveChannel(m); err != nil {
 		return nil, err
 	}
 	if !m.CanChangeInfo(in.OperatorId) {
@@ -22,23 +28,19 @@ func (c *ChannelCore) ChannelEditTitle(in *channelpb.TLChannelEditTitle) (*chann
 	}
 
 	now := unixNow()
-	var pts int32
 	err = c.execTx(c.channelCacheKeys(in.ChannelId), func(tx *sqlx.Tx, result *sqlx.StoreResult) {
-		if _, err2 := c.svcCtx.Dao.ChannelsDAO.UpdateTitle(c.ctx, in.Title, now, in.ChannelId); err2 != nil {
+		if _, err2 := c.svcCtx.Dao.ChannelsDAO.UpdateTitleTx(tx, in.Title, now, in.ChannelId); err2 != nil {
 			result.Err = err2
 			return
 		}
-		pts = c.bumpPtsTx(tx, in.ChannelId)
+		if _, err2 := c.bumpPtsTx(tx, in.ChannelId); err2 != nil {
+			result.Err = err2
+			return
+		}
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	m.Channel.Title = in.Title
-	if m.ChannelFull != nil {
-		m.ChannelFull.Pts = pts
-	}
-	c.touchChannel(m, now)
-	_ = c.svcCtx.Dao.PutMutableChannel(c.ctx, m)
-	return m, nil
+	return c.loadMutableChannel(in.ChannelId)
 }

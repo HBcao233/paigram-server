@@ -136,8 +136,7 @@ func (m *MutableChannel) IsCreator(userId int64) bool {
 	if !ok {
 		return false
 	}
-	return p.GetPredicateName() == mtproto.Predicate_channelParticipantCreator ||
-		(m.Channel != nil && m.Channel.GetCreator() && userId != 0 && p.GetPredicateName() == mtproto.Predicate_channelParticipantCreator)
+	return p.GetPredicateName() == mtproto.Predicate_channelParticipantCreator
 }
 
 func (m *MutableChannel) IsAdmin(userId int64) bool {
@@ -159,6 +158,36 @@ func (m *MutableChannel) IsParticipant(userId int64) bool {
 		return false
 	}
 	return true
+}
+
+func (m *MutableChannel) IsBanned(userId int64) bool {
+	p, ok := m.GetChannelParticipant(userId)
+	if !ok {
+		return false
+	}
+	return p.GetPredicateName() == mtproto.Predicate_channelParticipantBanned
+}
+
+func (m *MutableChannel) IsLeft(userId int64) bool {
+	p, ok := m.GetChannelParticipant(userId)
+	if !ok {
+		return false
+	}
+	return p.GetPredicateName() == mtproto.Predicate_channelParticipantLeft
+}
+
+func (m *MutableChannel) JoinRequest() bool {
+	if m == nil || m.Channel == nil {
+		return false
+	}
+	return m.Channel.GetJoinRequest()
+}
+
+func (m *MutableChannel) ParticipantsHidden() bool {
+	if m == nil || m.ChannelFull == nil {
+		return false
+	}
+	return m.ChannelFull.GetParticipantsHidden()
 }
 
 func (m *MutableChannel) CanChangeInfo(userId int64) bool {
@@ -190,7 +219,11 @@ func (m *MutableChannel) CanInvite(userId int64) bool {
 	}
 	if p.GetPredicateName() == mtproto.Predicate_channelParticipant ||
 		p.GetPredicateName() == mtproto.Predicate_channelParticipantSelf {
-		return m.DefaultBannedRights().CanInviteUsers(int32(time.Now().Unix()))
+		rights := m.DefaultBannedRights()
+		if rights == nil {
+			return false
+		}
+		return rights.CanInviteUsers(int32(time.Now().Unix()))
 	}
 	return false
 }
@@ -253,9 +286,12 @@ func (m *MutableChannel) ToUnsafeChannel(selfId int64) *mtproto.Chat {
 			channel.AdminRights = me.GetAdminRights()
 		case mtproto.Predicate_channelParticipantBanned:
 			channel.BannedRights = me.GetBannedRights()
+			channel.Left = true
 		case mtproto.Predicate_channelParticipantLeft:
 			channel.Left = true
 		}
+	} else {
+		channel.Left = true
 	}
 
 	return mtproto.MakeTLChannel(channel).To_Chat()
@@ -292,7 +328,7 @@ func (m *MutableChannel) ToChannelFull(selfId int64) *mtproto.ChatFull {
 	if full.Pts == 0 && m.ChannelFull != nil {
 		full.Pts = m.ChannelFull.GetPts()
 	}
-	if full.ParticipantsCount != nil {
+	if full.ParticipantsCount != nil && (!full.ParticipantsHidden || m.IsAdmin(selfId)) {
 		full.CanViewParticipants = true
 	}
 	full.CanDeleteChannel = m.IsCreator(selfId)
@@ -305,8 +341,19 @@ func GenChannelInviteHash() string {
 }
 
 func GetInviteHashByLink(link string) string {
-	if strings.HasPrefix(link, "https://"+env2.TDotMe+"/+") {
-		link = link[len("https://"+env2.TDotMe+"/+"):]
+	link = strings.TrimSpace(link)
+	prefixes := []string{
+		"https://" + env2.TDotMe + "/+",
+		"http://" + env2.TDotMe + "/+",
+		"https://t.me/+",
+		"http://t.me/+",
+		"t.me/+",
+		"+",
+	}
+	for _, prefix := range prefixes {
+		if strings.HasPrefix(link, prefix) {
+			return strings.TrimPrefix(link, prefix)
+		}
 	}
 	return link
 }

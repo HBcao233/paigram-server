@@ -7,29 +7,58 @@ import (
 )
 
 func (c *ChannelCore) ChannelJoinChannel(in *channelpb.TLChannelJoinChannel) (*channelpb.MutableChannel, error) {
+	if in.UserId <= 0 {
+		return nil, mtproto.ErrInputRequestInvalid
+	}
 	m, err := c.loadMutableChannel(in.ChannelId, in.UserId)
 	if err != nil {
 		return nil, err
 	}
-	if p, ok := m.GetChannelParticipant(in.UserId); ok && p.GetPredicateName() != mtproto.Predicate_channelParticipantLeft {
+	if err = ensureActiveChannel(m); err != nil {
+		return nil, err
+	}
+	if p, ok := m.GetChannelParticipant(in.UserId); ok {
 		if p.GetPredicateName() == mtproto.Predicate_channelParticipantBanned {
+			return nil, mtproto.ErrChatWriteForbidden
+		}
+		if p.GetPredicateName() != mtproto.Predicate_channelParticipantLeft {
 			return nil, mtproto.ErrUserAlreadyParticipant
 		}
-		return nil, mtproto.ErrUserAlreadyParticipant
+	}
+	if m.JoinRequest() {
+		return nil, mtproto.ErrInviteRequestSent
 	}
 
 	now := unixNow()
 	err = c.execTx(c.channelCacheKeys(in.ChannelId, in.UserId), func(tx *sqlx.Tx, result *sqlx.StoreResult) {
+		existing, err2 := c.svcCtx.Dao.ChannelParticipantsDAO.SelectByChannelAndUserForUpdateTx(tx, in.ChannelId, in.UserId)
+		if err2 != nil {
+			result.Err = err2
+			return
+		}
+		if existing != nil {
+			if existing.ParticipantType == mtproto.ChatMemberBanned {
+				result.Err = mtproto.ErrChatWriteForbidden
+				return
+			}
+			if existing.State == mtproto.ChatMemberStateNormal {
+				result.Err = mtproto.ErrUserAlreadyParticipant
+				return
+			}
+		}
 		do := c.makeParticipantDO(in.ChannelId, in.UserId, mtproto.ChatMemberNormal, 0, false, 0, now)
-		if _, err2 := c.svcCtx.Dao.ChannelParticipantsDAO.InsertOrUpdateTx(tx, do); err2 != nil {
+		if _, err2 = c.svcCtx.Dao.ChannelParticipantsDAO.InsertOrUpdateTx(tx, do); err2 != nil {
 			result.Err = err2
 			return
 		}
-		if _, err2 := c.svcCtx.Dao.ChannelsDAO.UpdateParticipantCountTx(tx, m.Channel.GetParticipantsCount_INT32()+1, now, in.ChannelId); err2 != nil {
+		if _, err2 = c.svcCtx.Dao.ChannelsDAO.UpdateParticipantCountDeltaTx(tx, 1, now, in.ChannelId); err2 != nil {
 			result.Err = err2
 			return
 		}
-		c.bumpPtsTx(tx, in.ChannelId)
+		if _, err2 = c.bumpPtsTx(tx, in.ChannelId); err2 != nil {
+			result.Err = err2
+			return
+		}
 	})
 	if err != nil {
 		return nil, err

@@ -6,9 +6,12 @@ import (
 )
 
 func (c *ChannelCore) ChannelGetParticipant(in *channelpb.TLChannelGetParticipant) (*mtproto.ChannelParticipant, error) {
-	m, err := c.loadMutableChannel(in.ChannelId, in.UserId)
+	m, err := c.loadMutableChannel(in.ChannelId, in.UserId, in.SelfUserId)
 	if err != nil {
 		return nil, err
+	}
+	if m.ParticipantsHidden() && !m.IsAdmin(in.SelfUserId) && in.SelfUserId != in.UserId {
+		return nil, mtproto.ErrChatAdminRequired
 	}
 	p, ok := m.GetChannelParticipant(in.UserId)
 	if !ok {

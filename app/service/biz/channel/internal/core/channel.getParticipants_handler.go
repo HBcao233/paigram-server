@@ -1,6 +1,7 @@
 package core
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 
@@ -31,13 +32,21 @@ func (c *ChannelCore) ChannelGetParticipants(in *channelpb.TLChannelGetParticipa
 	if err != nil {
 		return nil, err
 	}
+	if m.ParticipantsHidden() && !m.IsAdmin(in.SelfUserId) {
+		return nil, mtproto.ErrChatAdminRequired
+	}
 
 	filtered := make([]*mtproto.ChannelParticipant, 0, len(m.ChannelParticipants))
 	for _, p := range m.ChannelParticipants {
 		if p == nil {
 			continue
 		}
-		if in.ParticipantType != 0 && channelParticipantType(p) != in.ParticipantType {
+		participantType := channelParticipantType(p)
+		if in.ParticipantType != 0 {
+			if participantType != in.ParticipantType {
+				continue
+			}
+		} else if participantType == mtproto.ChatMemberBanned || participantType == mtproto.ChatMemberStateLeft {
 			continue
 		}
 		if in.Q != "" {
@@ -48,6 +57,9 @@ func (c *ChannelCore) ChannelGetParticipants(in *channelpb.TLChannelGetParticipa
 		}
 		filtered = append(filtered, p)
 	}
+	sort.Slice(filtered, func(i, j int) bool {
+		return channelpb.ChannelParticipantUserId(filtered[i]) < channelpb.ChannelParticipantUserId(filtered[j])
+	})
 
 	count := int32(len(filtered))
 	offset := int(in.Offset)

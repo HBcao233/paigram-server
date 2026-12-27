@@ -11,7 +11,10 @@ func (c *ChannelCore) ChannelDeleteChannel(in *channelpb.TLChannelDeleteChannel)
 	if err != nil {
 		return nil, err
 	}
-	if in.OperatorId == 0 || !m.IsCreator(in.OperatorId) {
+	if err = ensureActiveChannel(m); err != nil {
+		return nil, err
+	}
+	if in.OperatorId <= 0 || !m.IsCreator(in.OperatorId) {
 		return nil, mtproto.ErrChatAdminRequired
 	}
 
@@ -30,7 +33,10 @@ func (c *ChannelCore) ChannelDeleteChannel(in *channelpb.TLChannelDeleteChannel)
 			result.Err = err2
 			return
 		}
-		c.bumpPtsTx(tx, in.ChannelId)
+		if _, err2 := c.bumpPtsTx(tx, in.ChannelId); err2 != nil {
+			result.Err = err2
+			return
+		}
 	})
 	if err != nil {
 		return nil, err

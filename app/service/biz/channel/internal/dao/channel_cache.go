@@ -154,14 +154,18 @@ func (d *Dao) PutMutableChannel(ctx context.Context, m *channelpb.MutableChannel
 	if m == nil || m.Channel == nil {
 		return nil
 	}
+	rows, err := d.ChannelParticipantsDAO.SelectListByChannel(ctx, m.Id())
+	if err != nil {
+		return err
+	}
 	cacheData := &ChannelCacheData{
 		ChannelData:       m.Channel,
 		ChannelFullData:   m.ChannelFull,
-		ParticipantIdList: make([]int64, 0, len(m.ChannelParticipants)),
+		ParticipantIdList: make([]int64, 0, len(rows)),
 	}
-	for _, p := range m.ChannelParticipants {
-		if userId := channelpb.ChannelParticipantUserId(p); userId != 0 {
-			cacheData.ParticipantIdList = append(cacheData.ParticipantIdList, userId)
+	for _, row := range rows {
+		if row.UserId != 0 {
+			cacheData.ParticipantIdList = append(cacheData.ParticipantIdList, row.UserId)
 		}
 	}
 	if err := d.CachedConn.SetCache(ctx, d.GetChannelCacheKey(m.Id()), cacheData); err != nil {

@@ -8,6 +8,9 @@ import (
 )
 
 func (c *ChannelCore) ChannelCheckChatInvite(in *channelpb.TLChannelCheckChatInvite) (*mtproto.ChatInvite, error) {
+	if in.SelfId <= 0 {
+		return nil, mtproto.ErrInputRequestInvalid
+	}
 	hash := channelpb.GetInviteHashByLink(in.Hash)
 	invite, err := c.svcCtx.Dao.ChannelInvitesDAO.SelectByLink(c.ctx, hash)
 	if err != nil {
@@ -16,10 +19,10 @@ func (c *ChannelCore) ChannelCheckChatInvite(in *channelpb.TLChannelCheckChatInv
 	if invite == nil {
 		return nil, mtproto.ErrInviteHashInvalid
 	}
-	if invite.Revoked {
-		return nil, mtproto.ErrInviteHashExpired
-	}
-	if invite.ExpireDate != 0 && time.Now().Unix() > invite.ExpireDate {
+	now := time.Now().Unix()
+	if invite.Revoked ||
+		(invite.ExpireDate != 0 && now > invite.ExpireDate) ||
+		(invite.StartDate != 0 && now < invite.StartDate) {
 		return nil, mtproto.ErrInviteHashExpired
 	}
 	if invite.UsageLimit > 0 && invite.Usage2 >= invite.UsageLimit {
@@ -29,6 +32,18 @@ func (c *ChannelCore) ChannelCheckChatInvite(in *channelpb.TLChannelCheckChatInv
 	m, err := c.loadMutableChannel(invite.ChannelId)
 	if err != nil {
 		return nil, mtproto.ErrInviteHashInvalid
+	}
+	if err = ensureActiveChannel(m); err != nil {
+		return nil, err
+	}
+	if invite.AdminId != 0 {
+		admin, ok := m.GetChannelParticipant(invite.AdminId)
+		if !ok || admin == nil || !m.CanInvite(invite.AdminId) {
+			return nil, mtproto.ErrInviteHashExpired
+		}
+	}
+	if m.IsBanned(in.SelfId) {
+		return nil, mtproto.ErrChatWriteForbidden
 	}
 
 	if m.IsParticipant(in.SelfId) {

@@ -73,6 +73,20 @@ func (dao *ChannelsDAO) SelectByMigratedFromChatId(ctx context.Context, chatId i
 	return do, nil
 }
 
+func (dao *ChannelsDAO) SelectByMigratedFromChatIdForUpdateTx(tx *sqlx.Tx, chatId int64) (rValue *dataobject.ChannelsDO, err error) {
+	do := &dataobject.ChannelsDO{}
+	query := "select " + channelsFields + " from channels where migrated_from_chat_id = ? limit 1 for update"
+	err = tx.QueryRowPartial(do, query, chatId)
+	if err != nil {
+		if !errors.Is(err, sqlx.ErrNotFound) {
+			logx.WithContext(tx.Context()).Errorf("queryx in ChannelsDAO.SelectByMigratedFromChatIdForUpdateTx(_), error: %v", err)
+			return nil, err
+		}
+		return nil, nil
+	}
+	return do, nil
+}
+
 func (dao *ChannelsDAO) SelectByIdList(ctx context.Context, idList []int64) (rList []dataobject.ChannelsDO, err error) {
 	if len(idList) == 0 {
 		return []dataobject.ChannelsDO{}, nil
@@ -94,11 +108,29 @@ func (dao *ChannelsDAO) UpdateTitle(ctx context.Context, title string, date int6
 	return r.RowsAffected()
 }
 
+func (dao *ChannelsDAO) UpdateTitleTx(tx *sqlx.Tx, title string, date int64, id int64) (rowsAffected int64, err error) {
+	query := "update channels set title = ?, version = version + 1, date = ? where id = ?"
+	r, err := tx.Exec(query, title, date, id)
+	if err != nil {
+		return 0, err
+	}
+	return r.RowsAffected()
+}
+
 func (dao *ChannelsDAO) UpdateAbout(ctx context.Context, about string, date int64, id int64) (rowsAffected int64, err error) {
 	query := "update channels set about = ?, version = version + 1, date = ? where id = ?"
 	r, err := dao.db.Exec(ctx, query, about, date, id)
 	if err != nil {
 		return
+	}
+	return r.RowsAffected()
+}
+
+func (dao *ChannelsDAO) UpdateAboutTx(tx *sqlx.Tx, about string, date int64, id int64) (rowsAffected int64, err error) {
+	query := "update channels set about = ?, version = version + 1, date = ? where id = ?"
+	r, err := tx.Exec(query, about, date, id)
+	if err != nil {
+		return 0, err
 	}
 	return r.RowsAffected()
 }
@@ -112,11 +144,47 @@ func (dao *ChannelsDAO) UpdatePhotoId(ctx context.Context, photoId int64, date i
 	return r.RowsAffected()
 }
 
+func (dao *ChannelsDAO) UpdatePhotoIdTx(tx *sqlx.Tx, photoId int64, date int64, id int64) (rowsAffected int64, err error) {
+	query := "update channels set photo_id = ?, version = version + 1, date = ? where id = ?"
+	r, err := tx.Exec(query, photoId, date, id)
+	if err != nil {
+		return 0, err
+	}
+	return r.RowsAffected()
+}
+
 func (dao *ChannelsDAO) UpdateHiddenPrehistory(ctx context.Context, hidden bool, date int64, id int64) (rowsAffected int64, err error) {
 	query := "update channels set hidden_prehistory = ?, version = version + 1, date = ? where id = ?"
 	r, err := dao.db.Exec(ctx, query, hidden, date, id)
 	if err != nil {
 		return
+	}
+	return r.RowsAffected()
+}
+
+func (dao *ChannelsDAO) UpdateHiddenPrehistoryTx(tx *sqlx.Tx, hidden bool, date int64, id int64) (rowsAffected int64, err error) {
+	query := "update channels set hidden_prehistory = ?, version = version + 1, date = ? where id = ?"
+	r, err := tx.Exec(query, hidden, date, id)
+	if err != nil {
+		return 0, err
+	}
+	return r.RowsAffected()
+}
+
+func (dao *ChannelsDAO) TouchTx(tx *sqlx.Tx, date int64, id int64) (rowsAffected int64, err error) {
+	query := "update channels set version = version + 1, date = ? where id = ?"
+	r, err := tx.Exec(query, date, id)
+	if err != nil {
+		return 0, err
+	}
+	return r.RowsAffected()
+}
+
+func (dao *ChannelsDAO) UpdateParticipantCountDeltaTx(tx *sqlx.Tx, delta int32, date int64, id int64) (rowsAffected int64, err error) {
+	query := "update channels set participant_count = greatest(participant_count + ?, 0), version = version + 1, date = ? where id = ?"
+	r, err := tx.Exec(query, delta, date, id)
+	if err != nil {
+		return 0, err
 	}
 	return r.RowsAffected()
 }

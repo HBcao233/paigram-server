@@ -1,8 +1,6 @@
 package core
 
 import (
-	"math/rand"
-
 	"github.com/teamgram/marmota/pkg/stores/sqlx"
 	"github.com/teamgram/proto/mtproto"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
@@ -18,6 +16,9 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 	if chatId == 0 {
 		chatId = in.Chat.Id()
 	}
+	if chatId <= 0 {
+		return nil, mtproto.ErrChatIdInvalid
+	}
 
 	if existed, err := c.svcCtx.Dao.ChannelsDAO.SelectByMigratedFromChatId(c.ctx, chatId); err != nil {
 		c.Logger.Errorf("channel.migrateFromChat - error: %v", err)
@@ -32,6 +33,17 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 	if creatorId == 0 {
 		creatorId = in.Chat.Creator()
 	}
+	if creatorId <= 0 {
+		for _, p := range in.Chat.ChatParticipants {
+			if p != nil && p.ParticipantType == mtproto.ChatMemberCreator && p.UserId > 0 {
+				creatorId = p.UserId
+				break
+			}
+		}
+	}
+	if creatorId <= 0 {
+		return nil, mtproto.ErrInputUserDeactivated
+	}
 
 	var (
 		title      = in.Chat.Title()
@@ -41,6 +53,9 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 		noforwards bool
 		rights     = defaultBannedRightsValue(nil)
 	)
+	if len(title) > 255 || len(about) > 255 {
+		return nil, mtproto.ErrInputRequestInvalid
+	}
 	if chatInfo != nil {
 		if chatInfo.GetPhoto() != nil {
 			photoId = chatInfo.GetPhoto().GetId()
@@ -54,7 +69,7 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 
 	channelDO := &dataobject.ChannelsDO{
 		CreatorUserId:       creatorId,
-		AccessHash:          rand.Int63(),
+		AccessHash:          genAccessHash(),
 		Title:               title,
 		About:               about,
 		PhotoId:             photoId,
@@ -72,10 +87,16 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 	participantDOList := make([]*dataobject.ChannelParticipantsDO, 0, len(in.Chat.ChatParticipants))
 	seen := make(map[int64]struct{}, len(in.Chat.ChatParticipants))
 	for _, p := range in.Chat.ChatParticipants {
-		if p == nil || p.UserId == 0 {
+		if p == nil || p.UserId <= 0 {
 			continue
 		}
 		if _, ok := seen[p.UserId]; ok {
+			continue
+		}
+		if p.State != mtproto.ChatMemberStateNormal && p.UserId != creatorId {
+			continue
+		}
+		if p.ParticipantType == mtproto.ChatMemberBanned && p.UserId != creatorId {
 			continue
 		}
 		seen[p.UserId] = struct{}{}
@@ -103,11 +124,11 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 			InviterUserId:   p.InviterUserId,
 			IsBot:           p.IsBot,
 			Rank:            p.Rank,
-			State:           p.State,
+			State:           mtproto.ChatMemberStateNormal,
 			Date2:           now,
 		})
 	}
-	if creatorId != 0 {
+	if creatorId > 0 {
 		if _, ok := seen[creatorId]; !ok {
 			seen[creatorId] = struct{}{}
 			participantDOList = append(participantDOList, c.makeParticipantDO(0, creatorId, mtproto.ChatMemberCreator, 0, false, defaultAdminRightsValue(), now))
@@ -115,7 +136,17 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 	}
 	channelDO.ParticipantCount = int32(len(participantDOList))
 
+	var existingId int64
 	err := c.execTx(nil, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
+		existed, err2 := c.svcCtx.Dao.ChannelsDAO.SelectByMigratedFromChatIdForUpdateTx(tx, chatId)
+		if err2 != nil {
+			result.Err = err2
+			return
+		}
+		if existed != nil {
+			existingId = existed.Id
+			return
+		}
 		lastInsertId, _, err2 := c.svcCtx.Dao.ChannelsDAO.InsertTx(tx, channelDO)
 		if err2 != nil {
 			result.Err = err2
@@ -146,6 +177,9 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 	if err != nil {
 		c.Logger.Errorf("channel.migrateFromChat - error: %v", err)
 		return nil, err
+	}
+	if existingId != 0 {
+		return c.loadMutableChannel(existingId)
 	}
 
 	return c.loadMutableChannel(channelDO.Id)

@@ -11,6 +11,9 @@ func (c *ChannelCore) ChannelEditPhoto(in *channelpb.TLChannelEditPhoto) (*chann
 	if err != nil {
 		return nil, err
 	}
+	if err = ensureActiveChannel(m); err != nil {
+		return nil, err
+	}
 	if !m.CanChangeInfo(in.OperatorId) {
 		return nil, mtproto.ErrChatAdminRequired
 	}
@@ -20,26 +23,19 @@ func (c *ChannelCore) ChannelEditPhoto(in *channelpb.TLChannelEditPhoto) (*chann
 		photo = mtproto.MakeTLPhotoEmpty(nil).To_Photo()
 	}
 	now := unixNow()
-	var pts int32
 	err = c.execTx(c.channelCacheKeys(in.ChannelId), func(tx *sqlx.Tx, result *sqlx.StoreResult) {
-		if _, err2 := c.svcCtx.Dao.ChannelsDAO.UpdatePhotoId(c.ctx, photo.GetId(), now, in.ChannelId); err2 != nil {
+		if _, err2 := c.svcCtx.Dao.ChannelsDAO.UpdatePhotoIdTx(tx, photo.GetId(), now, in.ChannelId); err2 != nil {
 			result.Err = err2
 			return
 		}
-		pts = c.bumpPtsTx(tx, in.ChannelId)
+		if _, err2 := c.bumpPtsTx(tx, in.ChannelId); err2 != nil {
+			result.Err = err2
+			return
+		}
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	if m.Channel != nil {
-		m.Channel.Photo = mtproto.MakeChatPhotoByPhoto(photo)
-	}
-	if m.ChannelFull != nil {
-		m.ChannelFull.ChatPhoto = photo
-		m.ChannelFull.Pts = pts
-	}
-	c.touchChannel(m, now)
-	_ = c.svcCtx.Dao.PutMutableChannel(c.ctx, m)
-	return m, nil
+	return c.loadMutableChannel(in.ChannelId)
 }

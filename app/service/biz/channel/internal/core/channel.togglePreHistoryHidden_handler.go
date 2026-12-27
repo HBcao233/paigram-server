@@ -11,31 +11,30 @@ func (c *ChannelCore) ChannelTogglePreHistoryHidden(in *channelpb.TLChannelToggl
 	if err != nil {
 		return nil, err
 	}
+	if err = ensureActiveChannel(m); err != nil {
+		return nil, err
+	}
 	if !m.CanEditHistoryVisibility(in.OperatorId) {
 		return nil, mtproto.ErrChatAdminRequired
 	}
 	if m.HiddenPrehistory() == in.Enabled {
-		return m, nil
+		return c.loadMutableChannel(in.ChannelId)
 	}
 
 	now := unixNow()
-	var pts int32
 	err = c.execTx(c.channelCacheKeys(in.ChannelId), func(tx *sqlx.Tx, result *sqlx.StoreResult) {
-		if _, err2 := c.svcCtx.Dao.ChannelsDAO.UpdateHiddenPrehistory(c.ctx, in.Enabled, now, in.ChannelId); err2 != nil {
+		if _, err2 := c.svcCtx.Dao.ChannelsDAO.UpdateHiddenPrehistoryTx(tx, in.Enabled, now, in.ChannelId); err2 != nil {
 			result.Err = err2
 			return
 		}
-		pts = c.bumpPtsTx(tx, in.ChannelId)
+		if _, err2 := c.bumpPtsTx(tx, in.ChannelId); err2 != nil {
+			result.Err = err2
+			return
+		}
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	if m.ChannelFull != nil {
-		m.ChannelFull.HiddenPrehistory = in.Enabled
-		m.ChannelFull.Pts = pts
-	}
-	c.touchChannel(m, now)
-	_ = c.svcCtx.Dao.PutMutableChannel(c.ctx, m)
-	return m, nil
+	return c.loadMutableChannel(in.ChannelId)
 }

@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS `channel_invites` (
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_channel_link` (`channel_id`, `link`),
-  KEY `idx_link` (`link`)
+  UNIQUE KEY `uk_link` (`link`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS `channel_admin_log` (

@@ -9,8 +9,12 @@ func (c *ChannelCore) ChannelGetChannelListByIdList(in *channelpb.TLChannelGetCh
 		Datas: make([]*channelpb.MutableChannel, 0, len(in.IdList)),
 	}
 	for _, id := range in.IdList {
-		mChannel, err := c.svcCtx.Dao.GetMutableChannel(c.ctx, id)
-		if err == nil && mChannel != nil {
+		mChannel, err := c.svcCtx.Dao.GetMutableChannel(c.ctx, id, in.SelfUserId)
+		if err != nil {
+			c.Logger.Errorf("channel.getChannelListByIdList - load %d error: %v", id, err)
+			continue
+		}
+		if mChannel != nil {
 			rValue.Datas = append(rValue.Datas, mChannel)
 		}
 	}

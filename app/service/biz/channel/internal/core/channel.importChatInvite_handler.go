@@ -7,6 +7,9 @@ import (
 )
 
 func (c *ChannelCore) ChannelImportChatInvite(in *channelpb.TLChannelImportChatInvite) (*channelpb.MutableChannel, error) {
+	if in.SelfId <= 0 {
+		return nil, mtproto.ErrInputRequestInvalid
+	}
 	hash := channelpb.GetInviteHashByLink(in.Hash)
 	invite, err := c.svcCtx.Dao.ChannelInvitesDAO.SelectByLink(c.ctx, hash)
 	if err != nil {
@@ -16,36 +19,75 @@ func (c *ChannelCore) ChannelImportChatInvite(in *channelpb.TLChannelImportChatI
 		return nil, mtproto.ErrInviteHashInvalid
 	}
 	now := unixNow()
-	if invite.Revoked || (invite.ExpireDate != 0 && now > invite.ExpireDate) {
+	if invite.Revoked ||
+		(invite.ExpireDate != 0 && now > invite.ExpireDate) ||
+		(invite.StartDate != 0 && now < invite.StartDate) {
 		return nil, mtproto.ErrInviteHashExpired
 	}
 	if invite.UsageLimit > 0 && invite.Usage2 >= invite.UsageLimit {
 		return nil, mtproto.ErrInviteHashExpired
 	}
 
-	m, err := c.loadMutableChannel(invite.ChannelId, in.SelfId)
+	m, err := c.loadMutableChannel(invite.ChannelId, in.SelfId, invite.AdminId)
 	if err != nil {
 		return nil, mtproto.ErrInviteHashInvalid
 	}
+	if err = ensureActiveChannel(m); err != nil {
+		return nil, err
+	}
+	if invite.AdminId != 0 {
+		admin, ok := m.GetChannelParticipant(invite.AdminId)
+		if !ok || admin == nil || !m.CanInvite(invite.AdminId) {
+			return nil, mtproto.ErrInviteHashExpired
+		}
+	}
+	if m.IsBanned(in.SelfId) {
+		return nil, mtproto.ErrChatWriteForbidden
+	}
 	if m.IsParticipant(in.SelfId) {
-		return m, nil
+		return c.loadMutableChannel(invite.ChannelId)
+	}
+	if invite.RequestNeeded {
+		return nil, mtproto.ErrInviteRequestSent
 	}
 
 	err = c.execTx(c.channelCacheKeys(invite.ChannelId, in.SelfId), func(tx *sqlx.Tx, result *sqlx.StoreResult) {
+		existing, err2 := c.svcCtx.Dao.ChannelParticipantsDAO.SelectByChannelAndUserForUpdateTx(tx, invite.ChannelId, in.SelfId)
+		if err2 != nil {
+			result.Err = err2
+			return
+		}
+		if existing != nil {
+			if existing.ParticipantType == mtproto.ChatMemberBanned {
+				result.Err = mtproto.ErrChatWriteForbidden
+				return
+			}
+			if existing.State == mtproto.ChatMemberStateNormal {
+				return
+			}
+		}
+		rowsAffected, err2 := c.svcCtx.Dao.ChannelInvitesDAO.IncrementUsage2Tx(tx, hash, now)
+		if err2 != nil {
+			result.Err = err2
+			return
+		}
+		if rowsAffected == 0 {
+			result.Err = mtproto.ErrInviteHashExpired
+			return
+		}
 		do := c.makeParticipantDO(invite.ChannelId, in.SelfId, mtproto.ChatMemberNormal, invite.AdminId, false, 0, now)
-		if _, err2 := c.svcCtx.Dao.ChannelParticipantsDAO.InsertOrUpdateTx(tx, do); err2 != nil {
+		if _, err2 = c.svcCtx.Dao.ChannelParticipantsDAO.InsertOrUpdateTx(tx, do); err2 != nil {
 			result.Err = err2
 			return
 		}
-		if _, err2 := c.svcCtx.Dao.ChannelsDAO.UpdateParticipantCountTx(tx, m.Channel.GetParticipantsCount_INT32()+1, now, invite.ChannelId); err2 != nil {
+		if _, err2 = c.svcCtx.Dao.ChannelsDAO.UpdateParticipantCountDeltaTx(tx, 1, now, invite.ChannelId); err2 != nil {
 			result.Err = err2
 			return
 		}
-		if err2 := c.svcCtx.Dao.ChannelInvitesDAO.IncrementUsage2(c.ctx, hash); err2 != nil {
+		if _, err2 = c.bumpPtsTx(tx, invite.ChannelId); err2 != nil {
 			result.Err = err2
 			return
 		}
-		c.bumpPtsTx(tx, invite.ChannelId)
 	})
 	if err != nil {
 		return nil, err

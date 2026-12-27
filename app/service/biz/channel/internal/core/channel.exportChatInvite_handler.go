@@ -1,20 +1,31 @@
 package core
 
 import (
+	"github.com/teamgram/marmota/pkg/stores/sqlx"
 	"github.com/teamgram/proto/mtproto"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
 	"github.com/teamgram/teamgram-server/app/service/biz/channel/internal/dal/dataobject"
 )
 
 func (c *ChannelCore) ChannelExportChatInvite(in *channelpb.TLChannelExportChatInvite) (*mtproto.ExportedChatInvite, error) {
+	if in.AdminId <= 0 {
+		return nil, mtproto.ErrChatAdminRequired
+	}
+	if in.ExpireDate < 0 || in.UsageLimit < 0 || len(in.Title) > 64 {
+		return nil, mtproto.ErrInputRequestInvalid
+	}
 	m, err := c.loadMutableChannel(in.ChannelId, in.AdminId)
 	if err != nil {
 		return nil, err
 	}
-	if in.AdminId != 0 && !m.IsAdmin(in.AdminId) {
+	if err = ensureActiveChannel(m); err != nil {
+		return nil, err
+	}
+	if !m.IsAdmin(in.AdminId) || !m.CanInvite(in.AdminId) {
 		return nil, mtproto.ErrChatAdminRequired
 	}
 
+	now := unixNow()
 	do := &dataobject.ChannelInvitesDO{
 		ChannelId:     in.ChannelId,
 		AdminId:       in.AdminId,
@@ -25,9 +36,21 @@ func (c *ChannelCore) ChannelExportChatInvite(in *channelpb.TLChannelExportChatI
 		ExpireDate:    int64(in.ExpireDate),
 		UsageLimit:    in.UsageLimit,
 		Title:         in.Title,
-		Date2:         unixNow(),
+		Date2:         now,
 	}
-	if _, _, err = c.svcCtx.Dao.ChannelInvitesDAO.Insert(c.ctx, do); err != nil {
+	err = c.execTx(nil, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
+		if in.LegacyRevokePermanent {
+			if _, err2 := c.svcCtx.Dao.ChannelInvitesDAO.RevokePermanentTx(tx, in.ChannelId, now); err2 != nil {
+				result.Err = err2
+				return
+			}
+		}
+		if _, _, err2 := c.svcCtx.Dao.ChannelInvitesDAO.InsertTx(tx, do); err2 != nil {
+			result.Err = err2
+			return
+		}
+	})
+	if err != nil {
 		return nil, err
 	}
 	return c.svcCtx.Dao.MakeChannelInviteExported(do), nil

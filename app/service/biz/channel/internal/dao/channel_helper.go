@@ -3,6 +3,7 @@ package dao
 import (
 	"github.com/teamgram/proto/mtproto"
 	"github.com/teamgram/teamgram-server/app/service/biz/channel/internal/dal/dataobject"
+	"github.com/teamgram/teamgram-server/pkg/env2"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
@@ -75,8 +76,7 @@ func (d *Dao) MakeChannelParticipantByDO(do *dataobject.ChannelParticipantsDO) *
 		Date:            int32(do.JoinedAt),
 		InviterId_INT64: do.InviterUserId,
 		Rank:            makeFlagsString(do.Rank),
-		KickedBy:        do.InviterUserId,
-		Left:            do.State == mtproto.ChatMemberStateLeft,
+		Left:            do.State == mtproto.ChatMemberStateLeft || do.State == mtproto.ChatMemberStateKicked,
 	}
 	if do.AdminRights != 0 {
 		participant.AdminRights = mtproto.AdminRights(int32(do.AdminRights)).ToChatAdminRights()
@@ -89,20 +89,20 @@ func (d *Dao) MakeChannelParticipantByDO(do *dataobject.ChannelParticipantsDO) *
 	}
 
 	switch {
-	case do.ParticipantType == mtproto.ChatMemberCreator:
-		if participant.AdminRights == nil {
-			participant.AdminRights = mtproto.MakeDefaultChatAdminRights()
-		}
-		return mtproto.MakeTLChannelParticipantCreator(participant).To_ChannelParticipant()
-	case do.ParticipantType == mtproto.ChatMemberBanned || do.BannedRights != 0:
+	case do.ParticipantType == mtproto.ChatMemberBanned:
 		if participant.BannedRights == nil {
 			participant.BannedRights = mtproto.MakeDefaultBannedRights()
 		}
 		participant.Peer = mtproto.MakeTLPeerUser(&mtproto.Peer{UserId: do.UserId}).To_Peer()
 		return mtproto.MakeTLChannelParticipantBanned(participant).To_ChannelParticipant()
-	case do.State == mtproto.ChatMemberStateLeft:
+	case do.State == mtproto.ChatMemberStateLeft || do.State == mtproto.ChatMemberStateKicked:
 		participant.Peer = mtproto.MakeTLPeerUser(&mtproto.Peer{UserId: do.UserId}).To_Peer()
 		return mtproto.MakeTLChannelParticipantLeft(participant).To_ChannelParticipant()
+	case do.ParticipantType == mtproto.ChatMemberCreator:
+		if participant.AdminRights == nil {
+			participant.AdminRights = mtproto.MakeDefaultChatAdminRights()
+		}
+		return mtproto.MakeTLChannelParticipantCreator(participant).To_ChannelParticipant()
 	case do.ParticipantType == mtproto.ChatMemberAdmin:
 		if participant.AdminRights == nil {
 			participant.AdminRights = mtproto.MakeDefaultChatAdminRights()
@@ -118,7 +118,7 @@ func (d *Dao) MakeChannelInviteExported(do *dataobject.ChannelInvitesDO) *mtprot
 		Revoked:       do.Revoked,
 		Permanent:     do.Permanent,
 		RequestNeeded: do.RequestNeeded,
-		Link:          "https://t.me/+" + do.Link,
+		Link:          "https://" + env2.TDotMe + "/+" + do.Link,
 		AdminId:       do.AdminId,
 		Date:          int32(do.Date2),
 		StartDate:     makeFlagsInt32(int32(do.StartDate)),

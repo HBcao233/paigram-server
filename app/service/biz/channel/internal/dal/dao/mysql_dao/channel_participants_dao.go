@@ -68,6 +68,20 @@ func (dao *ChannelParticipantsDAO) SelectByChannelAndUser(ctx context.Context, c
 	return do, nil
 }
 
+func (dao *ChannelParticipantsDAO) SelectByChannelAndUserForUpdateTx(tx *sqlx.Tx, channelId, userId int64) (rValue *dataobject.ChannelParticipantsDO, err error) {
+	do := &dataobject.ChannelParticipantsDO{}
+	query := "select " + channelParticipantFields + " from channel_participants where channel_id = ? and user_id = ? for update"
+	err = tx.QueryRowPartial(do, query, channelId, userId)
+	if err != nil {
+		if !errors.Is(err, sqlx.ErrNotFound) {
+			logx.WithContext(tx.Context()).Errorf("queryx in ChannelParticipantsDAO.SelectByChannelAndUserForUpdateTx(_), error: %v", err)
+			return nil, err
+		}
+		return nil, nil
+	}
+	return do, nil
+}
+
 func (dao *ChannelParticipantsDAO) SelectListByChannel(ctx context.Context, channelId int64) (rList []dataobject.ChannelParticipantsDO, err error) {
 	query := "select " + channelParticipantFields + " from channel_participants where channel_id = ?"
 	if err := dao.db.QueryRowsPartial(ctx, &rList, query, channelId); err != nil {
