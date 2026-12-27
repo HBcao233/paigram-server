@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<table sqlname="channel_invites">
+    <operation name="Insert">
+        <sql>
+            INSERT INTO channel_invites
+                (channel_id, admin_id, link, permanent, revoked, request_needed, start_date, expire_date, usage_limit,
+                 usage2, requested, title, date2)
+            VALUES
+                (:channel_id, :admin_id, :link, :permanent, :revoked, :request_needed, :start_date, :expire_date, :usage_limit,
+                 :usage2, :requested, :title, :date2)
+        </sql>
+    </operation>
+    <operation name="SelectByLink">
+        <sql>
+            SELECT id, channel_id, admin_id, migrated_to_id, link, permanent, revoked, request_needed, start_date,
+                   expire_date, usage_limit, usage2, requested, title, date2, state
+            FROM channel_invites
+            WHERE link=:link
+        </sql>
+    </operation>
+    <operation name="SelectListByChannel" result_set="list">
+        <params>
+            <param name="channelId" type="int64" />
+        </params>
+        <sql>
+            SELECT id, channel_id, admin_id, migrated_to_id, link, permanent, revoked, request_needed, start_date,
+                   expire_date, usage_limit, usage2, requested, title, date2, state
+            FROM channel_invites
+            WHERE channel_id=:channelId
+        </sql>
+    </operation>
+</table>

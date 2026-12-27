@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<table sqlname="channel_messages">
+    <operation name="Insert">
+        <sql>
+            INSERT INTO channel_messages
+                (channel_id, id, pts, sender_user_id, message_data, mentioned, pinned, replies, reactions, date2, ttl_period, deleted)
+            VALUES
+                (:channel_id, :id, :pts, :sender_user_id, :message_data, :mentioned, :pinned, :replies, :reactions, :date2, :ttl_period, :deleted)
+        </sql>
+    </operation>
+    <operation name="SelectById">
+        <sql>
+            SELECT channel_id, id, pts, sender_user_id, message_data, mentioned, pinned, replies, reactions, date2, ttl_period, deleted
+            FROM channel_messages
+            WHERE channel_id=:channel_id AND id=:id
+        </sql>
+    </operation>
+</table>

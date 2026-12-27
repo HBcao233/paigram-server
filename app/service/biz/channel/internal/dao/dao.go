@@ -1,0 +1,24 @@
+package dao
+
+import (
+	"github.com/teamgram/marmota/pkg/net/rpcx"
+	"github.com/teamgram/marmota/pkg/stores/sqlc"
+	"github.com/teamgram/marmota/pkg/stores/sqlx"
+	"github.com/teamgram/teamgram-server/app/service/biz/channel/internal/config"
+	media_client "github.com/teamgram/teamgram-server/app/service/media/client"
+)
+
+type Dao struct {
+	*Mysql
+	sqlc.CachedConn
+	media_client.MediaClient
+}
+
+func New(c config.Config) *Dao {
+	db := sqlx.NewMySQL(&c.Mysql)
+	return &Dao{
+		Mysql:       newMysqlDao(db),
+		CachedConn:  sqlc.NewConn(db, c.Cache),
+		MediaClient: media_client.NewMediaClient(rpcx.GetCachedRpcClient(c.MediaClient)),
+	}
+}

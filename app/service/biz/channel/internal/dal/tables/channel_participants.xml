@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<table sqlname="channel_participants">
+    <operation name="Insert">
+        <sql>
+            INSERT INTO channel_participants
+                (channel_id, user_id, participant_type, admin_rights, banned_rights, joined_at, available_min_id,
+                 left_at, kicked_at, inviter_user_id, is_bot, rank, state, date2)
+            VALUES
+                (:channel_id, :user_id, :participant_type, :admin_rights, :banned_rights, :joined_at, :available_min_id,
+                 :left_at, :kicked_at, :inviter_user_id, :is_bot, :rank, :state, :date2)
+        </sql>
+    </operation>
+    <operation name="SelectListByChannel" result_set="list">
+        <params>
+            <param name="channelId" type="int64" />
+        </params>
+        <sql>
+            SELECT id, channel_id, user_id, participant_type, admin_rights, banned_rights, joined_at, available_min_id,
+                   left_at, kicked_at, inviter_user_id, is_bot, rank, state, date2
+            FROM channel_participants
+            WHERE channel_id=:channelId
+        </sql>
+    </operation>
+    <operation name="SelectByChannelAndUser">
+        <sql>
+            SELECT id, channel_id, user_id, participant_type, admin_rights, banned_rights, joined_at, available_min_id,
+                   left_at, kicked_at, inviter_user_id, is_bot, rank, state, date2
+            FROM channel_participants
+            WHERE channel_id=:channel_id AND user_id=:user_id
+        </sql>
+    </operation>
+    <operation name="SelectListByUser" result_set="list">
+        <params>
+            <param name="userId" type="int64" />
+        </params>
+        <sql>
+            SELECT id, channel_id, user_id, participant_type, admin_rights, banned_rights, joined_at, available_min_id,
+                   left_at, kicked_at, inviter_user_id, is_bot, rank, state, date2
+            FROM channel_participants
+            WHERE user_id=:userId AND state=0
+        </sql>
+    </operation>
+</table>

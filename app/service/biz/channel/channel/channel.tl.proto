@@ -1,0 +1,210 @@
+syntax = "proto3";
+
+package channel;
+
+import "schema.tl.core_types.proto";
+import "schema.tl.transport.proto";
+import "schema.tl.sync.proto";
+
+option go_package = "github.com/teamgram/teamgram-server/app/service/biz/channel/channel";
+
+enum TLConstructor {
+  CRC32_UNKNOWN = 0;
+}
+
+message MutableChannel {
+  string predicate_name = 1;
+  TLConstructor constructor = 2;
+  mtproto.Chat channel = 3;
+  mtproto.ChatFull channel_full = 4;
+  repeated mtproto.ChannelParticipant channel_participants = 5;
+}
+
+message Vector_MutableChannel {
+  repeated MutableChannel datas = 1;
+}
+
+message Vector_Long {
+  repeated int64 datas = 1;
+}
+
+message ChannelParticipants {
+  string predicate_name = 1;
+  TLConstructor constructor = 2;
+  int32 count = 3;
+  repeated mtproto.ChannelParticipant participants = 4;
+}
+
+message TL_channel_getMutableChannel {
+  TLConstructor constructor = 1;
+  int64 channel_id = 2;
+  repeated int64 id = 3;
+}
+
+message TL_channel_getChannelListByIdList {
+  TLConstructor constructor = 1;
+  int64 self_user_id = 2;
+  repeated int64 id_list = 3;
+}
+
+message TL_channel_createChannel {
+  TLConstructor constructor = 1;
+  int64 creator_id = 2;
+  string title = 3;
+  string about = 4;
+  int64 photo_id = 5;
+  bool megagroup = 6;
+  bool broadcast = 7;
+  mtproto.ChatBannedRights default_banned_rights = 8;
+  int32 ttl_period = 9;
+  repeated int64 user_id_list = 10;
+  repeated int64 bot_id_list = 11;
+  bool hidden_prehistory = 12;
+}
+
+message TL_channel_migrateFromChat {
+  TLConstructor constructor = 1;
+  int64 chat_id = 2;
+  int64 creator_id = 3;
+  mtproto.MutableChat chat = 4;
+  int32 migrated_from_max_id = 5;
+  bool hidden_prehistory = 6;
+}
+
+message TL_channel_editTitle {
+  TLConstructor constructor = 1;
+  int64 channel_id = 2;
+  int64 operator_id = 3;
+  string title = 4;
+}
+
+message TL_channel_editAbout {
+  TLConstructor constructor = 1;
+  int64 channel_id = 2;
+  int64 operator_id = 3;
+  string about = 4;
+}
+
+message TL_channel_editPhoto {
+  TLConstructor constructor = 1;
+  int64 channel_id = 2;
+  int64 operator_id = 3;
+  mtproto.Photo photo = 4;
+}
+
+message TL_channel_togglePreHistoryHidden {
+  TLConstructor constructor = 1;
+  int64 channel_id = 2;
+  int64 operator_id = 3;
+  bool enabled = 4;
+}
+
+message TL_channel_getFullChannel {
+  TLConstructor constructor = 1;
+  int64 channel_id = 2;
+  int64 self_user_id = 3;
+}
+
+message TL_channel_getParticipants {
+  TLConstructor constructor = 1;
+  int64 channel_id = 2;
+  int64 self_user_id = 3;
+  int32 offset = 4;
+  int32 limit = 5;
+  string q = 6;
+  int32 participant_type = 7;
+}
+
+message TL_channel_getParticipant {
+  TLConstructor constructor = 1;
+  int64 channel_id = 2;
+  int64 user_id = 3;
+  int64 self_user_id = 4;
+}
+
+message TL_channel_inviteToChannel {
+  TLConstructor constructor = 1;
+  int64 channel_id = 2;
+  int64 operator_id = 3;
+  repeated int64 user_id_list = 4;
+}
+
+message TL_channel_leaveChannel {
+  TLConstructor constructor = 1;
+  int64 channel_id = 2;
+  int64 user_id = 3;
+}
+
+message TL_channel_editAdmin {
+  TLConstructor constructor = 1;
+  int64 channel_id = 2;
+  int64 operator_id = 3;
+  int64 user_id = 4;
+  mtproto.ChatAdminRights admin_rights = 5;
+}
+
+message TL_channel_editBanned {
+  TLConstructor constructor = 1;
+  int64 channel_id = 2;
+  int64 operator_id = 3;
+  int64 user_id = 4;
+  mtproto.ChatBannedRights banned_rights = 5;
+}
+
+message TL_channel_joinChannel {
+  TLConstructor constructor = 1;
+  int64 channel_id = 2;
+  int64 user_id = 3;
+}
+
+message TL_channel_deleteChannel {
+  TLConstructor constructor = 1;
+  int64 channel_id = 2;
+  int64 operator_id = 3;
+}
+
+message TL_channel_checkChatInvite {
+  TLConstructor constructor = 1;
+  int64 self_id = 2;
+  string hash = 3;
+}
+
+message TL_channel_importChatInvite {
+  TLConstructor constructor = 1;
+  int64 self_id = 2;
+  string hash = 3;
+}
+
+message TL_channel_exportChatInvite {
+  TLConstructor constructor = 1;
+  int64 channel_id = 2;
+  int64 admin_id = 3;
+  bool legacy_revoke_permanent = 4;
+  bool request_needed = 5;
+  int32 expire_date = 6;
+  int32 usage_limit = 7;
+  string title = 8;
+}
+
+service RPCChannel {
+  rpc channel_getMutableChannel(TL_channel_getMutableChannel) returns (MutableChannel) {}
+  rpc channel_getChannelListByIdList(TL_channel_getChannelListByIdList) returns (Vector_MutableChannel) {}
+  rpc channel_createChannel(TL_channel_createChannel) returns (MutableChannel) {}
+  rpc channel_migrateFromChat(TL_channel_migrateFromChat) returns (MutableChannel) {}
+  rpc channel_editTitle(TL_channel_editTitle) returns (MutableChannel) {}
+  rpc channel_editAbout(TL_channel_editAbout) returns (MutableChannel) {}
+  rpc channel_editPhoto(TL_channel_editPhoto) returns (MutableChannel) {}
+  rpc channel_togglePreHistoryHidden(TL_channel_togglePreHistoryHidden) returns (MutableChannel) {}
+  rpc channel_getFullChannel(TL_channel_getFullChannel) returns (MutableChannel) {}
+  rpc channel_getParticipants(TL_channel_getParticipants) returns (ChannelParticipants) {}
+  rpc channel_getParticipant(TL_channel_getParticipant) returns (mtproto.ChannelParticipant) {}
+  rpc channel_inviteToChannel(TL_channel_inviteToChannel) returns (MutableChannel) {}
+  rpc channel_leaveChannel(TL_channel_leaveChannel) returns (MutableChannel) {}
+  rpc channel_editAdmin(TL_channel_editAdmin) returns (MutableChannel) {}
+  rpc channel_editBanned(TL_channel_editBanned) returns (MutableChannel) {}
+  rpc channel_joinChannel(TL_channel_joinChannel) returns (MutableChannel) {}
+  rpc channel_deleteChannel(TL_channel_deleteChannel) returns (MutableChannel) {}
+  rpc channel_checkChatInvite(TL_channel_checkChatInvite) returns (mtproto.ChatInvite) {}
+  rpc channel_importChatInvite(TL_channel_importChatInvite) returns (MutableChannel) {}
+  rpc channel_exportChatInvite(TL_channel_exportChatInvite) returns (mtproto.ExportedChatInvite) {}
+}

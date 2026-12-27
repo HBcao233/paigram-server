@@ -21,6 +21,8 @@ package server
 import (
 	"flag"
 	"github.com/teamgram/teamgram-server/app/service/biz/biz/internal/config"
+	channel_helper "github.com/teamgram/teamgram-server/app/service/biz/channel"
+	"github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
 	chat_helper "github.com/teamgram/teamgram-server/app/service/biz/chat"
 	"github.com/teamgram/teamgram-server/app/service/biz/chat/chat"
 	code_helper "github.com/teamgram/teamgram-server/app/service/biz/code"
@@ -70,6 +72,16 @@ func (s *Server) Initialize() error {
 					MediaClient:   c.MediaClient,
 				},
 				nil))
+
+		// channel_helper
+		channel.RegisterRPCChannelServer(
+			grpcServer,
+			channel_helper.New(channel_helper.Config{
+				RpcServerConf: c.RpcServerConf,
+				Mysql:         c.Mysql,
+				Cache:         c.Cache,
+				MediaClient:   c.MediaClient,
+			}))
 
 		// code_helper
 		code.RegisterRPCCodeServer(

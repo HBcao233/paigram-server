@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<table sqlname="channel_pts">
+    <operation name="Insert">
+        <sql>
+            INSERT INTO channel_pts (channel_id, pts, qts, seq)
+            VALUES (:channel_id, :pts, :qts, :seq)
+        </sql>
+    </operation>
+    <operation name="Select">
+        <sql>
+            SELECT channel_id, pts, qts, seq
+            FROM channel_pts
+            WHERE channel_id=:channel_id
+        </sql>
+    </operation>
+</table>

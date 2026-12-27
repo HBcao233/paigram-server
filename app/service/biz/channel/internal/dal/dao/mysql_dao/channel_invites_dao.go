@@ -1,0 +1,73 @@
+package mysql_dao
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	"github.com/teamgram/marmota/pkg/stores/sqlx"
+	"github.com/teamgram/teamgram-server/app/service/biz/channel/internal/dal/dataobject"
+	"github.com/zeromicro/go-zero/core/logx"
+)
+
+type ChannelInvitesDAO struct {
+	db *sqlx.DB
+}
+
+func NewChannelInvitesDAO(db *sqlx.DB) *ChannelInvitesDAO {
+	return &ChannelInvitesDAO{db: db}
+}
+
+const channelInviteFields = "id, channel_id, admin_id, migrated_to_id, link, permanent, revoked, request_needed, start_date, expire_date, usage_limit, usage2, requested, title, date2, state"
+
+func (dao *ChannelInvitesDAO) Insert(ctx context.Context, do *dataobject.ChannelInvitesDO) (lastInsertId, rowsAffected int64, err error) {
+	query := "insert into channel_invites(channel_id, admin_id, link, permanent, revoked, request_needed, start_date, expire_date, usage_limit, usage2, requested, title, date2) values (:channel_id, :admin_id, :link, :permanent, :revoked, :request_needed, :start_date, :expire_date, :usage_limit, :usage2, :requested, :title, :date2)"
+	r, err := dao.db.NamedExec(ctx, query, do)
+	if err != nil {
+		logx.WithContext(ctx).Errorf("namedExec in ChannelInvitesDAO.Insert(%v), error: %v", do, err)
+		return
+	}
+	lastInsertId, _ = r.LastInsertId()
+	rowsAffected, _ = r.RowsAffected()
+	return
+}
+
+func (dao *ChannelInvitesDAO) InsertTx(tx *sqlx.Tx, do *dataobject.ChannelInvitesDO) (lastInsertId, rowsAffected int64, err error) {
+	query := "insert into channel_invites(channel_id, admin_id, link, permanent, revoked, request_needed, start_date, expire_date, usage_limit, usage2, requested, title, date2) values (:channel_id, :admin_id, :link, :permanent, :revoked, :request_needed, :start_date, :expire_date, :usage_limit, :usage2, :requested, :title, :date2)"
+	r, err := tx.NamedExec(query, do)
+	if err != nil {
+		logx.WithContext(tx.Context()).Errorf("namedExec in ChannelInvitesDAO.InsertTx(%v), error: %v", do, err)
+		return
+	}
+	lastInsertId, _ = r.LastInsertId()
+	rowsAffected, _ = r.RowsAffected()
+	return
+}
+
+func (dao *ChannelInvitesDAO) SelectByLink(ctx context.Context, link string) (*dataobject.ChannelInvitesDO, error) {
+	do := &dataobject.ChannelInvitesDO{}
+	query := "select " + channelInviteFields + " from channel_invites where link = ?"
+	err := dao.db.QueryRowPartial(ctx, do, query, link)
+	if err != nil {
+		if errors.Is(err, sqlx.ErrNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return do, nil
+}
+
+func (dao *ChannelInvitesDAO) SelectListByChannel(ctx context.Context, channelId int64) (rList []dataobject.ChannelInvitesDO, err error) {
+	query := "select " + channelInviteFields + " from channel_invites where channel_id = ?"
+	if err := dao.db.QueryRowsPartial(ctx, &rList, query, channelId); err != nil {
+		return nil, err
+	}
+	return rList, nil
+}
+
+func (dao *ChannelInvitesDAO) IncrementUsage2(ctx context.Context, link string) error {
+	_, err := dao.db.Exec(ctx, "update channel_invites set usage2 = usage2 + 1 where link = ?", link)
+	return err
+}
+
+var _ = sql.ErrNoRows
