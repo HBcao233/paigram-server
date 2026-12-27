@@ -41,6 +41,9 @@ func (c *ChatsCore) addChatUser(chatId int64, userId *mtproto.InputUser, fwdLimi
 		c.Logger.Errorf("messages.addChatUser - error: %v", err)
 		return nil, err
 	}
+	if err = c.ensureChatNotMigrated(chatId); err != nil {
+		return nil, err
+	}
 
 	if !c.MD.IsAdmin {
 		inviterId = c.MD.UserId

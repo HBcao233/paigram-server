@@ -36,6 +36,9 @@ func (c *ChatsCore) MessagesEditChatDefaultBannedRights(in *mtproto.TLMessagesEd
 
 	switch peer.PeerType {
 	case mtproto.PEER_CHAT:
+		if err := c.ensureChatNotMigrated(peer.PeerId); err != nil {
+			return nil, err
+		}
 		chat, err := c.svcCtx.Dao.ChatClient.Client().ChatEditChatDefaultBannedRights(c.ctx, &chatpb.TLChatEditChatDefaultBannedRights{
 			ChatId:       peer.PeerId,
 			OperatorId:   c.MD.UserId,

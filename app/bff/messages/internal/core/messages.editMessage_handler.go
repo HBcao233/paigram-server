@@ -41,6 +41,11 @@ func (c *MessagesCore) MessagesEditMessage(in *mtproto.TLMessagesEditMessage) (*
 
 	switch peer.PeerType {
 	case mtproto.PEER_SELF, mtproto.PEER_USER, mtproto.PEER_CHAT:
+		if peer.PeerType == mtproto.PEER_CHAT {
+			if err = c.ensureChatNotMigrated(peer.PeerId); err != nil {
+				return nil, err
+			}
+		}
 		if peer.PeerType == mtproto.PEER_SELF {
 			peer.PeerType = mtproto.PEER_USER
 		}

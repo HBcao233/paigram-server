@@ -29,6 +29,10 @@ import (
 // MessagesDeleteChat
 // messages.deleteChat#5bd0ee50 chat_id:long = Bool;
 func (c *ChatsCore) MessagesDeleteChat(in *mtproto.TLMessagesDeleteChat) (*mtproto.Bool, error) {
+	if err := c.ensureChatNotMigrated(in.ChatId); err != nil {
+		return nil, err
+	}
+
 	operatorId := c.MD.UserId
 	if c.MD.IsAdmin {
 		operatorId = 0

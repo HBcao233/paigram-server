@@ -43,6 +43,9 @@ func (c *ChatsCore) MessagesEditChatParticipantRank(in *mtproto.TLMessagesEditCh
 		c.Logger.Errorf("messages.editChatParticipantRank - invalid participant, err: %v", err)
 		return nil, err
 	}
+	if err := c.ensureChatNotMigrated(peer.PeerId); err != nil {
+		return nil, err
+	}
 
 	chat, err := c.svcCtx.Dao.ChatClient.Client().ChatEditChatParticipantRank(c.ctx, &chatpb.TLChatEditChatParticipantRank{
 		SelfId:      c.MD.UserId,

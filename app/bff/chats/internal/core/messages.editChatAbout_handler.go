@@ -30,6 +30,9 @@ func (c *ChatsCore) MessagesEditChatAbout(in *mtproto.TLMessagesEditChatAbout) (
 
 	switch peer.PeerType {
 	case mtproto.PEER_CHAT:
+		if err := c.ensureChatNotMigrated(peer.PeerId); err != nil {
+			return nil, err
+		}
 		_, err := c.svcCtx.Dao.ChatClient.Client().ChatEditChatAbout(c.ctx, &chatpb.TLChatEditChatAbout{
 			ChatId:     peer.PeerId,
 			EditUserId: c.MD.UserId,

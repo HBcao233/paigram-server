@@ -63,8 +63,9 @@ func (c *MessagesCore) MessagesGetUnreadMentions(in *mtproto.TLMessagesGetUnread
 			c.Logger.Errorf("messages.getHistory - error: %v", err)
 			return nil, err
 		} else {
-			// TODO(@benqi): check migratedToId
-			_ = chat
+			if migratedTo := chat.MigratedTo(); migratedTo != nil && migratedTo.GetChannelId() > 0 {
+				return nil, mtproto.ErrMigratedToChannel
+			}
 		}
 
 		rValues = mtproto.MakeTLMessagesMessages(&mtproto.Messages_Messages{

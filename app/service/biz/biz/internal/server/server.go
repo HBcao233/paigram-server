@@ -77,11 +77,12 @@ func (s *Server) Initialize() error {
 		channel.RegisterRPCChannelServer(
 			grpcServer,
 			channel_helper.New(channel_helper.Config{
-				RpcServerConf: c.RpcServerConf,
-				Mysql:         c.Mysql,
-				Cache:         c.Cache,
-				MediaClient:   c.MediaClient,
-				ChatClient:    c.ChatClient,
+				RpcServerConf:   c.RpcServerConf,
+				Mysql:           c.Mysql,
+				Cache:           c.Cache,
+				MediaClient:     c.MediaClient,
+				ChatClient:      c.ChatClient,
+				MessageSharding: c.MessageSharding,
 			}))
 
 		// code_helper

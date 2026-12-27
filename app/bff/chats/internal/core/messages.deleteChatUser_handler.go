@@ -38,6 +38,10 @@ func (c *ChatsCore) MessagesDeleteChatUser(in *mtproto.TLMessagesDeleteChatUser)
 		return nil, err
 	}
 
+	if err := c.ensureChatNotMigrated(in.ChatId); err != nil {
+		return nil, err
+	}
+
 	operatorId := c.MD.UserId
 	if c.MD.IsAdmin {
 		operatorId = 0

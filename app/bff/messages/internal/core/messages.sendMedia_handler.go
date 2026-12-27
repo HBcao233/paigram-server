@@ -46,6 +46,9 @@ func (c *MessagesCore) MessagesSendMedia(in *mtproto.TLMessagesSendMedia) (*mtpr
 			// hasBot = s.UserFacade.IsBot(ctx, peer.PeerId)
 		}
 	case mtproto.PEER_CHAT:
+		if err = c.ensureChatNotMigrated(peer.PeerId); err != nil {
+			return nil, err
+		}
 	case mtproto.PEER_CHANNEL:
 		//channel, _ := s.ChannelFacade.GetMutableChannel(ctx, peer.PeerId, md.UserId)
 		//if channel != nil && channel.Channel.LinkedChatId > 0 {

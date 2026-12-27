@@ -79,12 +79,23 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 		return nil, mtproto.ErrChatAdminRequired
 	}
 
+	now := unixNow()
+	userIds := c.collectChatParticipantIds(in.Chat)
+	bundle, err := c.loadChatMigrationBundle(chatId, userIds)
+	if err != nil {
+		c.Logger.Errorf("channel.migrateFromChat - load migration data error: %v", err)
+		return nil, err
+	}
+
 	if existed, err := c.svcCtx.Dao.ChannelsDAO.SelectByMigratedFromChatId(c.ctx, chatId); err != nil {
 		c.Logger.Errorf("channel.migrateFromChat - error: %v", err)
 		return nil, err
 	} else if existed != nil {
 		if existed.CreatorUserId != creatorId {
 			return nil, mtproto.ErrChatAdminRequired
+		}
+		if err = c.migrateExistingChannelData(chatId, existed.Id, creatorId, now, bundle); err != nil {
+			return nil, err
 		}
 		m, err := c.loadMutableChannel(existed.Id)
 		if err != nil {
@@ -96,7 +107,6 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 		return m, nil
 	}
 
-	now := unixNow()
 	var (
 		title      = in.Chat.Title()
 		about      = in.Chat.About()
@@ -193,7 +203,7 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 	channelDO.ParticipantCount = int32(len(participantDOList))
 
 	var existingId int64
-	err := c.execTx(nil, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
+	err = c.execTx(nil, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
 		existed, err2 := c.svcCtx.Dao.ChannelsDAO.SelectByMigratedFromChatIdForUpdateTx(tx, chatId)
 		if err2 != nil {
 			result.Err = err2
@@ -234,12 +244,7 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 			result.Err = err2
 			return
 		}
-		result.Err = c.insertInviteTx(tx, &dataobject.ChannelInvitesDO{
-			ChannelId: channelDO.Id,
-			AdminId:   creatorId,
-			Permanent: true,
-			Date2:     now,
-		})
+		result.Err = c.migrateChannelDataTx(tx, chatId, channelDO.Id, creatorId, now, bundle)
 	})
 	if err != nil {
 		c.Logger.Errorf("channel.migrateFromChat - error: %v", err)
@@ -248,6 +253,11 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 	channelId := channelDO.Id
 	if existingId != 0 {
 		channelId = existingId
+		if err = c.migrateExistingChannelData(chatId, channelId, creatorId, now, bundle); err != nil {
+			return nil, err
+		}
+	} else {
+		_ = c.svcCtx.Dao.CachedConn.DelCache(c.ctx, c.migrationCacheKeys(chatId, channelId, bundle)...)
 	}
 
 	m, err := c.loadMutableChannel(channelId)

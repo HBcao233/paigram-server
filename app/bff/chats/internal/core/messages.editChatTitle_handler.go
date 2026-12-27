@@ -35,6 +35,10 @@ func (c *ChatsCore) MessagesEditChatTitle(in *mtproto.TLMessagesEditChatTitle) (
 		return nil, err
 	}
 
+	if err := c.ensureChatNotMigrated(in.ChatId); err != nil {
+		return nil, err
+	}
+
 	chat, err := c.svcCtx.Dao.ChatClient.Client().ChatEditChatTitle(c.ctx, &chatpb.TLChatEditChatTitle{
 		ChatId:     in.ChatId,
 		EditUserId: c.MD.UserId,

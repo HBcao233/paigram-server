@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS `channels` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_migrated_from_chat_id` (`migrated_from_chat_id`),
   KEY `idx_creator_date` (`creator_user_id`, `date`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=1073741824 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `channel_participants` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,

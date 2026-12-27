@@ -8,6 +8,7 @@ import (
 type Mysql struct {
 	*sqlx.DB
 	*mysql_dao.ChannelAdminLogsDAO
+	*mysql_dao.ChannelMigrationDAO
 	*mysql_dao.ChannelInvitesDAO
 	*mysql_dao.ChannelJoinRequestsDAO
 	*mysql_dao.ChannelMessagesDAO
@@ -17,10 +18,11 @@ type Mysql struct {
 	*sqlx.CommonDAO
 }
 
-func newMysqlDao(db *sqlx.DB) *Mysql {
+func newMysqlDao(db *sqlx.DB, messageSharding int) *Mysql {
 	return &Mysql{
 		DB:                     db,
 		ChannelAdminLogsDAO:    mysql_dao.NewChannelAdminLogsDAO(db),
+		ChannelMigrationDAO:    mysql_dao.NewChannelMigrationDAO(db, messageSharding),
 		ChannelInvitesDAO:      mysql_dao.NewChannelInvitesDAO(db),
 		ChannelJoinRequestsDAO: mysql_dao.NewChannelJoinRequestsDAO(db),
 		ChannelMessagesDAO:     mysql_dao.NewChannelMessagesDAO(db),

@@ -54,8 +54,9 @@ func (c *MessagesCore) MessagesGetHistory(in *mtproto.TLMessagesGetHistory) (*mt
 				c.Logger.Errorf("messages.getHistory - error: %v", err)
 				return nil, err
 			}
-			// TODO(@benqi): check migratedToId
-			_ = chat
+			if migratedTo := chat.MigratedTo(); migratedTo != nil && migratedTo.GetChannelId() > 0 {
+				return nil, mtproto.ErrMigratedToChannel
+			}
 		}
 	case mtproto.PEER_CHANNEL:
 		//// 400	CHANNEL_INVALID	The provided channel is invalid

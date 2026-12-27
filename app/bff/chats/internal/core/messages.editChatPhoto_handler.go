@@ -30,6 +30,10 @@ import (
 // MessagesEditChatPhoto
 // messages.editChatPhoto#35ddd674 chat_id:long photo:InputChatPhoto = Updates;
 func (c *ChatsCore) MessagesEditChatPhoto(in *mtproto.TLMessagesEditChatPhoto) (*mtproto.Updates, error) {
+	if err := c.ensureChatNotMigrated(in.ChatId); err != nil {
+		return nil, err
+	}
+
 	var (
 		action *mtproto.MessageAction
 		err    error

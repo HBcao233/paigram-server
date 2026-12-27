@@ -8,8 +8,9 @@ import (
 
 type Config struct {
 	zrpc.RpcServerConf
-	Mysql       sqlx.Config
-	Cache       cache.CacheConf
-	MediaClient zrpc.RpcClientConf
-	ChatClient  zrpc.RpcClientConf
+	Mysql           sqlx.Config
+	Cache           cache.CacheConf
+	MediaClient     zrpc.RpcClientConf
+	ChatClient      zrpc.RpcClientConf
+	MessageSharding int `json:",default=1"`
 }

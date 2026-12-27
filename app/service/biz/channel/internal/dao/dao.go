@@ -19,7 +19,7 @@ type Dao struct {
 func New(c config.Config) *Dao {
 	db := sqlx.NewMySQL(&c.Mysql)
 	return &Dao{
-		Mysql:       newMysqlDao(db),
+		Mysql:       newMysqlDao(db, c.MessageSharding),
 		CachedConn:  sqlc.NewConn(db, c.Cache),
 		MediaClient: media_client.NewMediaClient(rpcx.GetCachedRpcClient(c.MediaClient)),
 		ChatClient:  chat_client.NewChatClient(rpcx.GetCachedRpcClient(c.ChatClient)),

@@ -40,6 +40,11 @@ func (c *MessagesCore) MessagesSendMessage(in *mtproto.TLMessagesSendMessage) (*
 		err := mtproto.ErrEnterpriseIsBlocked
 		return nil, err
 	}
+	if peer.PeerType == mtproto.PEER_CHAT {
+		if err := c.ensureChatNotMigrated(peer.PeerId); err != nil {
+			return nil, err
+		}
+	}
 
 	if peer.IsUser() && peer.IsSelfUser(c.MD.UserId) {
 		peer.PeerType = mtproto.PEER_USER

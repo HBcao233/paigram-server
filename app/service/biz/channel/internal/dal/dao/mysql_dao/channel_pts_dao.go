@@ -22,6 +22,14 @@ func (dao *ChannelPtsDAO) EnsureTx(tx *sqlx.Tx, channelId int64) error {
 	return err
 }
 
+func (dao *ChannelPtsDAO) SetAtLeastTx(tx *sqlx.Tx, pts int32, channelId int64) error {
+	if pts < 1 {
+		pts = 1
+	}
+	_, err := tx.Exec("insert into channel_pts(channel_id, pts, qts, seq) values (?, ?, 0, 0) on duplicate key update pts = greatest(pts, values(pts))", channelId, pts)
+	return err
+}
+
 func (dao *ChannelPtsDAO) Select(ctx context.Context, channelId int64) (*dataobject.ChannelPtsDO, error) {
 	do := &dataobject.ChannelPtsDO{}
 	query := "select channel_id, pts, qts, seq from channel_pts where channel_id = ?"
