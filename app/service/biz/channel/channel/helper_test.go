@@ -91,3 +91,26 @@ func TestMutableChannelCanInviteWithNilDefaultBannedRights(t *testing.T) {
 		t.Fatal("expected nil default banned rights to mean no invite restriction")
 	}
 }
+
+func TestMutableChannelBroadcastInviteRequiresAdmin(t *testing.T) {
+	normal := mtproto.MakeTLChannelParticipant(&mtproto.ChannelParticipant{
+		UserId: 2002,
+	}).To_ChannelParticipant()
+	admin := mtproto.MakeTLChannelParticipantAdmin(&mtproto.ChannelParticipant{
+		UserId:      2003,
+		AdminRights: &mtproto.ChatAdminRights{InviteUsers: true},
+	}).To_ChannelParticipant()
+	m := &MutableChannel{
+		Channel: mtproto.MakeTLChannel(&mtproto.Chat{
+			Id:        10,
+			Broadcast: true,
+		}).To_Chat(),
+		ChannelParticipants: []*mtproto.ChannelParticipant{normal, admin},
+	}
+	if m.CanInvite(2002) {
+		t.Fatal("broadcast channel subscriber must not be able to invite users")
+	}
+	if !m.CanInvite(2003) {
+		t.Fatal("broadcast channel admin with invite rights should be able to invite users")
+	}
+}

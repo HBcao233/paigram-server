@@ -22,6 +22,14 @@ func (c *ChannelCore) ChannelGetParticipants(in *channelpb.TLChannelGetParticipa
 	if limit <= 0 {
 		limit = 200
 	}
+	if limit > 200 {
+		limit = 200
+	}
+	switch in.ParticipantType {
+	case 0, mtproto.ChatMemberCreator, mtproto.ChatMemberAdmin, mtproto.ChatMemberBanned, channelpb.ChannelParticipantFilterLeft:
+	default:
+		return nil, mtproto.ErrInputRequestInvalid
+	}
 
 	rows, total, err := c.svcCtx.Dao.ChannelParticipantsDAO.SelectPageByChannel(c.ctx, in.ChannelId, in.ParticipantType, in.Q, offset, limit)
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/teamgram/marmota/pkg/stores/sqlx"
 	"github.com/teamgram/proto/mtproto"
+	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
 	"github.com/teamgram/teamgram-server/app/service/biz/channel/internal/dal/dataobject"
 	"github.com/zeromicro/go-zero/core/logx"
 )
@@ -137,10 +138,11 @@ func (dao *ChannelParticipantsDAO) SelectPageByChannel(ctx context.Context, chan
 	case mtproto.ChatMemberBanned:
 		where = append(where, "participant_type = ?")
 		args = append(args, mtproto.ChatMemberBanned)
-	default:
-		// 默认把非 banned 的 left/kicked 记录视为 left 过滤条件。
+	case channelpb.ChannelParticipantFilterLeft:
 		where = append(where, "participant_type <> ?", "state in (?, ?)")
 		args = append(args, mtproto.ChatMemberBanned, mtproto.ChatMemberStateLeft, mtproto.ChatMemberStateKicked)
+	default:
+		return nil, 0, mtproto.ErrInputRequestInvalid
 	}
 	if q != "" {
 		where = append(where, "cast(user_id as char) like ?")

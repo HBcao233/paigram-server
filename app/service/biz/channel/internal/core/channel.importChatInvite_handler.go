@@ -1,6 +1,8 @@
 package core
 
 import (
+	"errors"
+
 	"github.com/teamgram/marmota/pkg/stores/sqlx"
 	"github.com/teamgram/proto/mtproto"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
@@ -30,7 +32,11 @@ func (c *ChannelCore) ChannelImportChatInvite(in *channelpb.TLChannelImportChatI
 
 	m, err := c.loadMutableChannel(invite.ChannelId, in.SelfId, invite.AdminId)
 	if err != nil {
-		return nil, mtproto.ErrInviteHashInvalid
+		if errors.Is(err, mtproto.ErrChannelInvalid) {
+			return nil, mtproto.ErrInviteHashInvalid
+		}
+		c.Logger.Errorf("channel.importChatInvite - load channel %d error: %v", invite.ChannelId, err)
+		return nil, err
 	}
 	if err = ensureActiveChannel(m); err != nil {
 		return nil, err

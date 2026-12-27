@@ -28,11 +28,14 @@ func (c *ChannelCore) ChannelExportChatInvite(in *channelpb.TLChannelExportChatI
 	}
 
 	now := unixNow()
+	if in.ExpireDate > 0 && int64(in.ExpireDate) <= now {
+		return nil, mtproto.ErrInputRequestInvalid
+	}
 	do := &dataobject.ChannelInvitesDO{
 		ChannelId:     in.ChannelId,
 		AdminId:       in.AdminId,
 		Link:          channelpb.GenChannelInviteHash(),
-		Permanent:     false,
+		Permanent:     in.ExpireDate == 0 && in.UsageLimit == 0,
 		Revoked:       false,
 		RequestNeeded: in.RequestNeeded,
 		ExpireDate:    int64(in.ExpireDate),

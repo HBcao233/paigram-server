@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"time"
 
 	"github.com/teamgram/proto/mtproto"
@@ -31,7 +32,11 @@ func (c *ChannelCore) ChannelCheckChatInvite(in *channelpb.TLChannelCheckChatInv
 
 	m, err := c.loadMutableChannel(invite.ChannelId, in.SelfId, invite.AdminId)
 	if err != nil {
-		return nil, mtproto.ErrInviteHashInvalid
+		if errors.Is(err, mtproto.ErrChannelInvalid) {
+			return nil, mtproto.ErrInviteHashInvalid
+		}
+		c.Logger.Errorf("channel.checkChatInvite - load channel %d error: %v", invite.ChannelId, err)
+		return nil, err
 	}
 	if err = ensureActiveChannel(m); err != nil {
 		return nil, err

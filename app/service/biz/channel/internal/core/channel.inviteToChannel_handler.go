@@ -38,6 +38,44 @@ func (c *ChannelCore) ChannelInviteToChannel(in *channelpb.TLChannelInviteToChan
 		return c.loadMutableChannel(in.ChannelId, in.OperatorId)
 	}
 
+	// 开启入群审批时，普通成员的邀请需要进入待审批队列，不能直接插入成员。
+	if !m.IsAdmin(in.OperatorId) && m.JoinRequest() {
+		var hasPending bool
+		err = c.execTx(nil, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
+			for _, userId := range userIds {
+				existing, err2 := c.svcCtx.Dao.ChannelParticipantsDAO.SelectByChannelAndUserForUpdateTx(tx, in.ChannelId, userId)
+				if err2 != nil {
+					result.Err = err2
+					return
+				}
+				if existing != nil {
+					if existing.ParticipantType == mtproto.ChatMemberBanned || existing.State == mtproto.ChatMemberStateKicked {
+						result.Err = mtproto.ErrChatWriteForbidden
+						return
+					}
+					if existing.State == mtproto.ChatMemberStateNormal {
+						continue
+					}
+				}
+				hasPending = true
+				if _, err2 = c.svcCtx.Dao.ChannelJoinRequestsDAO.InsertIgnorePendingTx(tx, in.ChannelId, userId, 0, now); err2 != nil {
+					result.Err = err2
+					return
+				}
+			}
+		})
+		if err != nil {
+			return nil, err
+		}
+		if hasPending {
+			return nil, mtproto.ErrInviteRequestSent
+		}
+		ids := make([]int64, 0, 1+len(userIds))
+		ids = append(ids, in.OperatorId)
+		ids = append(ids, userIds...)
+		return c.loadMutableChannel(in.ChannelId, ids...)
+	}
+
 	var added int32
 	err = c.execTx(c.channelCacheKeys(in.ChannelId, userIds...), func(tx *sqlx.Tx, result *sqlx.StoreResult) {
 		for _, userId := range userIds {

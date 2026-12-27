@@ -16,7 +16,7 @@ func NewChannelAdminLogsDAO(db *sqlx.DB) *ChannelAdminLogsDAO {
 }
 
 func (dao *ChannelAdminLogsDAO) Insert(ctx context.Context, do *dataobject.ChannelAdminLogsDO) (int64, error) {
-	query := "insert into channel_admin_log(channel_id, user_id, action_type, action_data, message_id, date2) values (:channel_id, :user_id, :action_type, :action_data, :message_id, :date2)"
+	query := "insert into channel_admin_log(channel_id, user_id, action_type, action_data, message_id, date2) values (:channel_id, :user_id, :action_type, nullif(:action_data, ''), :message_id, :date2)"
 	r, err := dao.db.NamedExec(ctx, query, do)
 	if err != nil {
 		return 0, err

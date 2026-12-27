@@ -5,7 +5,7 @@
             INSERT INTO channel_admin_log
                 (channel_id, user_id, action_type, action_data, message_id, date2)
             VALUES
-                (:channel_id, :user_id, :action_type, :action_data, :message_id, :date2)
+                (:channel_id, :user_id, :action_type, nullif(:action_data, ''), :message_id, :date2)
         </sql>
     </operation>
 </table>

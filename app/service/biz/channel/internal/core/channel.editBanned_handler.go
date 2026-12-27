@@ -34,18 +34,31 @@ func (c *ChannelCore) ChannelEditBanned(in *channelpb.TLChannelEditBanned) (*cha
 
 	now := unixNow()
 	var bannedRights int64
-	if in.BannedRights != nil {
+	noBanRights := in.BannedRights == nil || in.BannedRights.NoBanRights()
+	if !noBanRights {
 		bannedRights = int64(in.BannedRights.ToBannedRights())
 	}
-	isBan := bannedRights != 0 && (in.BannedRights == nil || !in.BannedRights.NoBanRights())
-	if !isBan {
-		bannedRights = 0
+	// 禁止查看消息才视为封禁/踢出；仅禁止发言、发媒体等属于限制，成员仍留在频道中。
+	isBan := !noBanRights && in.BannedRights.GetViewMessages()
+	if noBanRights || !isBan {
+		// 保留限制类 banned_rights；完全解封/解限时清空。
+		if noBanRights {
+			bannedRights = 0
+		}
 	}
 
 	targetBanned := target.GetPredicateName() == mtproto.Predicate_channelParticipantBanned
 	targetActive := m.IsParticipant(in.UserId)
-	if !isBan && target.GetPredicateName() == mtproto.Predicate_channelParticipantLeft {
-		return nil, mtproto.ErrUserNotParticipant
+	if !isBan {
+		if targetBanned {
+			if !noBanRights {
+				return nil, mtproto.ErrUserNotParticipant
+			}
+		} else if !targetActive {
+			return nil, mtproto.ErrUserNotParticipant
+		} else if target.GetPredicateName() == mtproto.Predicate_channelParticipantAdmin {
+			return nil, mtproto.ErrChatAdminRequired
+		}
 	}
 
 	participantType := int32(mtproto.ChatMemberNormal)
@@ -64,6 +77,9 @@ func (c *ChannelCore) ChannelEditBanned(in *channelpb.TLChannelEditBanned) (*cha
 		// 解封只移除封禁，不应把用户恢复为频道成员。
 		state = mtproto.ChatMemberStateLeft
 		leftAt = now
+	} else if noBanRights {
+		// 解除已有发言/媒体等限制，保持正常成员状态。
+		state = mtproto.ChatMemberStateNormal
 	}
 
 	err = c.execTx(c.channelCacheKeys(in.ChannelId, in.UserId), func(tx *sqlx.Tx, result *sqlx.StoreResult) {
@@ -75,7 +91,7 @@ func (c *ChannelCore) ChannelEditBanned(in *channelpb.TLChannelEditBanned) (*cha
 			state,
 			leftAt,
 			kickedAt,
-			"",
+			target.GetRank().GetValue(),
 			in.ChannelId,
 			in.UserId,
 		); err2 != nil {

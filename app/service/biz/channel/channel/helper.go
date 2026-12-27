@@ -118,6 +118,12 @@ func (m *MutableChannel) GetChannelParticipant(userId int64) (*mtproto.ChannelPa
 	return nil, false
 }
 
+const (
+	// ChannelParticipantFilterLeft 用于按“已离开/被踢出但未被封禁”过滤参与者。
+	// 0/Creator/Admin/Banned 与 mtproto.ChatMember* 常量保持一致。
+	ChannelParticipantFilterLeft int32 = 3
+)
+
 func ChannelParticipantUserId(p *mtproto.ChannelParticipant) int64 {
 	if p == nil {
 		return 0
@@ -216,6 +222,10 @@ func (m *MutableChannel) CanInvite(userId int64) bool {
 		if p.GetAdminRights().GetInviteUsers() {
 			return true
 		}
+	}
+	// 广播频道的普通订阅者（或已无邀请权限的管理员）不能直接邀请用户。
+	if m.Broadcast() {
+		return false
 	}
 	if p.GetPredicateName() == mtproto.Predicate_channelParticipant ||
 		p.GetPredicateName() == mtproto.Predicate_channelParticipantSelf {

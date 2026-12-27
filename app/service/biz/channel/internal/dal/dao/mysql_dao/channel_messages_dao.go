@@ -17,7 +17,7 @@ func NewChannelMessagesDAO(db *sqlx.DB) *ChannelMessagesDAO {
 }
 
 func (dao *ChannelMessagesDAO) InsertTx(tx *sqlx.Tx, do *dataobject.ChannelMessagesDO) error {
-	query := "insert into channel_messages(channel_id, id, pts, sender_user_id, message_data, mentioned, pinned, replies, reactions, date2, ttl_period, deleted) values (:channel_id, :id, :pts, :sender_user_id, :message_data, :mentioned, :pinned, :replies, :reactions, :date2, :ttl_period, :deleted)"
+	query := "insert into channel_messages(channel_id, id, pts, sender_user_id, message_data, mentioned, pinned, replies, reactions, date2, ttl_period, deleted) values (:channel_id, :id, :pts, :sender_user_id, nullif(:message_data, ''), :mentioned, :pinned, :replies, :reactions, :date2, :ttl_period, :deleted)"
 	_, err := tx.NamedExec(query, do)
 	return err
 }
