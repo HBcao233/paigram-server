@@ -26,6 +26,7 @@ import (
 	authorization_helper "github.com/teamgram/teamgram-server/app/bff/authorization"
 	autodownload_helper "github.com/teamgram/teamgram-server/app/bff/autodownload"
 	"github.com/teamgram/teamgram-server/app/bff/bff/internal/config"
+	channels_helper "github.com/teamgram/teamgram-server/app/bff/channels"
 	chatinvites_helper "github.com/teamgram/teamgram-server/app/bff/chatinvites"
 	chats_helper "github.com/teamgram/teamgram-server/app/bff/chats"
 	configuration_helper "github.com/teamgram/teamgram-server/app/bff/configuration"
@@ -155,6 +156,7 @@ func (s *Server) Initialize() error {
 				RpcServerConf:     c.RpcServerConf,
 				UserClient:        c.BizServiceClient,
 				ChatClient:        c.BizServiceClient,
+				ChannelClient:     c.BizServiceClient,
 				MsgClient:         c.MsgClient,
 				DialogClient:      c.BizServiceClient,
 				SyncClient:        c.SyncClient,
@@ -162,6 +164,22 @@ func (s *Server) Initialize() error {
 				AuthsessionClient: c.AuthSessionClient,
 				IdgenClient:       c.IdgenClient,
 				MessageClient:     c.BizServiceClient,
+			}))
+
+		// channels_helper
+		mtproto.RegisterRPCChannelsServer(
+			grpcServer,
+			channels_helper.New(channels_helper.Config{
+				RpcServerConf: c.RpcServerConf,
+				UserClient:    c.BizServiceClient,
+				ChatClient:    c.BizServiceClient,
+				ChannelClient: c.BizServiceClient,
+				MsgClient:     c.MsgClient,
+				DialogClient:  c.BizServiceClient,
+				SyncClient:    c.SyncClient,
+				MediaClient:   c.MediaClient,
+				IdgenClient:   c.IdgenClient,
+				MessageClient: c.BizServiceClient,
 			}))
 
 		// files_helper

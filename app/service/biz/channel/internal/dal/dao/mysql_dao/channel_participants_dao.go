@@ -141,6 +141,12 @@ func (dao *ChannelParticipantsDAO) SelectPageByChannel(ctx context.Context, chan
 	case channelpb.ChannelParticipantFilterLeft:
 		where = append(where, "participant_type <> ?", "state in (?, ?)")
 		args = append(args, mtproto.ChatMemberBanned, mtproto.ChatMemberStateLeft, mtproto.ChatMemberStateKicked)
+	case channelpb.ChannelParticipantFilterAdmins:
+		where = append(where, "participant_type in (?, ?)", "state = ?")
+		args = append(args, mtproto.ChatMemberCreator, mtproto.ChatMemberAdmin, mtproto.ChatMemberStateNormal)
+	case channelpb.ChannelParticipantFilterBots:
+		where = append(where, "is_bot = ?", "state = ?")
+		args = append(args, true, mtproto.ChatMemberStateNormal)
 	default:
 		return nil, 0, mtproto.ErrInputRequestInvalid
 	}

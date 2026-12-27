@@ -10,7 +10,7 @@
             VALUES
                 (:creator_user_id, :access_hash, :title, :about, :photo_id, :megagroup, :broadcast, :hidden_prehistory,
                  :default_banned_rights, :slowmode_seconds, :join_request, :join_to_send, :signatures, :participants_hidden,
-                 :migrated_from_chat_id, :migrated_from_max_id, :available_min_id, :ttl_period, :noforwards, :deactivated,
+                 nullif(:migrated_from_chat_id, 0), :migrated_from_max_id, :available_min_id, :ttl_period, :noforwards, :deactivated,
                  :participant_count, :version, :date)
         </sql>
     </operation>

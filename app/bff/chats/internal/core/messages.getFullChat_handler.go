@@ -45,6 +45,10 @@ func (c *ChatsCore) MessagesGetFullChat(in *mtproto.TLMessagesGetFullChat) (*mtp
 		return nil, err
 	}
 
+	if migratedTo := chat.MigratedTo(); migratedTo != nil && migratedTo.GetChannelId() > 0 {
+		return c.getMigratedChannelFull(migratedTo.GetChannelId())
+	}
+
 	dialog2, err := c.svcCtx.Dao.DialogClient.DialogGetDialogsByIdList(c.ctx, &dialog.TLDialogGetDialogsByIdList{
 		UserId: c.MD.UserId,
 		IdList: []int64{mtproto.MakePeerDialogId(mtproto.PEER_CHAT, in.ChatId)},

@@ -1369,7 +1369,7 @@ CREATE TABLE IF NOT EXISTS `channel_participants` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
--- 表的结构 `channel_pts`
+-- 表的结构 `channel_join_requests`
 --
 
 CREATE TABLE IF NOT EXISTS `channel_join_requests` (
@@ -1385,6 +1385,10 @@ CREATE TABLE IF NOT EXISTS `channel_join_requests` (
   UNIQUE KEY `uk_channel_user` (`channel_id`, `user_id`),
   KEY `idx_channel_state` (`channel_id`, `state`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- 表的结构 `channel_pts`
+--
 
 CREATE TABLE IF NOT EXISTS `channel_pts` (
   `channel_id` bigint(20) NOT NULL,

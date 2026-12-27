@@ -121,7 +121,9 @@ func (m *MutableChannel) GetChannelParticipant(userId int64) (*mtproto.ChannelPa
 const (
 	// ChannelParticipantFilterLeft 用于按“已离开/被踢出但未被封禁”过滤参与者。
 	// 0/Creator/Admin/Banned 与 mtproto.ChatMember* 常量保持一致。
-	ChannelParticipantFilterLeft int32 = 3
+	ChannelParticipantFilterLeft   int32 = 3
+	ChannelParticipantFilterAdmins int32 = 5
+	ChannelParticipantFilterBots   int32 = 6
 )
 
 func ChannelParticipantUserId(p *mtproto.ChannelParticipant) int64 {

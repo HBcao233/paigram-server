@@ -26,7 +26,8 @@ func (c *ChannelCore) ChannelGetParticipants(in *channelpb.TLChannelGetParticipa
 		limit = 200
 	}
 	switch in.ParticipantType {
-	case 0, mtproto.ChatMemberCreator, mtproto.ChatMemberAdmin, mtproto.ChatMemberBanned, channelpb.ChannelParticipantFilterLeft:
+	case 0, mtproto.ChatMemberCreator, mtproto.ChatMemberAdmin, mtproto.ChatMemberBanned,
+		channelpb.ChannelParticipantFilterLeft, channelpb.ChannelParticipantFilterAdmins, channelpb.ChannelParticipantFilterBots:
 	default:
 		return nil, mtproto.ErrInputRequestInvalid
 	}

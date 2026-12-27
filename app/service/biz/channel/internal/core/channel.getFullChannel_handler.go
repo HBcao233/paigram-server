@@ -10,6 +10,9 @@ func (c *ChannelCore) ChannelGetFullChannel(in *channelpb.TLChannelGetFullChanne
 	if err != nil {
 		return nil, err
 	}
+	if err = ensureActiveChannel(m); err != nil {
+		return nil, err
+	}
 	if m.ParticipantsHidden() && !m.IsAdmin(in.SelfUserId) {
 		filtered := make([]*mtproto.ChannelParticipant, 0, 1)
 		if p, ok := m.GetChannelParticipant(in.SelfUserId); ok {
