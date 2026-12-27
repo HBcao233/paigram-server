@@ -137,9 +137,6 @@ func (dao *ChannelParticipantsDAO) SelectPageByChannel(ctx context.Context, chan
 	case mtproto.ChatMemberBanned:
 		where = append(where, "participant_type = ?")
 		args = append(args, mtproto.ChatMemberBanned)
-	case mtproto.ChatMemberNormal:
-		where = append(where, "participant_type = ?", "state = ?")
-		args = append(args, mtproto.ChatMemberNormal, mtproto.ChatMemberStateNormal)
 	default:
 		// 默认把非 banned 的 left/kicked 记录视为 left 过滤条件。
 		where = append(where, "participant_type <> ?", "state in (?, ?)")
