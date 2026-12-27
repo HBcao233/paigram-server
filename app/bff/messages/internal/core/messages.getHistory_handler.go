@@ -20,10 +20,12 @@ package core
 
 import (
 	"github.com/teamgram/proto/mtproto"
+	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
 	chatpb "github.com/teamgram/teamgram-server/app/service/biz/chat/chat"
 	"github.com/teamgram/teamgram-server/app/service/biz/message/message"
 	userpb "github.com/teamgram/teamgram-server/app/service/biz/user/user"
 	"github.com/zeromicro/go-zero/core/mr"
+	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
 // MessagesGetHistory
@@ -33,10 +35,10 @@ func (c *MessagesCore) MessagesGetHistory(in *mtproto.TLMessagesGetHistory) (*mt
 	var (
 		err  error
 		peer = mtproto.FromInputPeer2(c.MD.UserId, in.GetPeer())
-		chat *mtproto.MutableChat
-		//channel   *channelpb.MutableChannel
-		//isChannel bool
-		limit = in.Limit
+		chat      *mtproto.MutableChat
+		channel   *channelpb.MutableChannel
+		isChannel bool
+		limit     = in.Limit
 	)
 
 	if limit > 50 {
@@ -59,27 +61,12 @@ func (c *MessagesCore) MessagesGetHistory(in *mtproto.TLMessagesGetHistory) (*mt
 			}
 		}
 	case mtproto.PEER_CHANNEL:
-		//// 400	CHANNEL_INVALID	The provided channel is invalid
-		//// 400	CHANNEL_PRIVATE	You haven't joined this channel/supergroup
-		//channel, err = c.svcCtx.Dao.ChannelClient.ChannelGetMutableChannel(
-		//	c.ctx,
-		//	&channelpb.TLChannelGetMutableChannel{
-		//		ChannelId: peer.PeerId,
-		//		Id:        []int64{c.MD.UserId},
-		//	})
-		//if err != nil {
-		//	err = mtproto.ErrChannelInvalid
-		//	c.Logger.Errorf("messages.getHistory - error: %v", err)
-		//	return nil, err
-		//}
-		//
-		//me := channel.GetImmutableChannelParticipant(c.MD.UserId)
-		//if me != nil {
-		//	// TODO
-		//	// minId = mathx.MaxInt(int(me.AvailableMinId), int(in.MinId))
-		//}
-		//
-		//isChannel = true
+		channel, err = c.loadParticipantChannel(peer.PeerId)
+		if err != nil {
+			c.Logger.Errorf("messages.getHistory - error: %v", err)
+			return nil, err
+		}
+		isChannel = true
 	default:
 		err = mtproto.ErrPeerIdInvalid
 		c.Logger.Errorf("messages.getHistory - error: %v", err)
@@ -155,18 +142,29 @@ func (c *MessagesCore) MessagesGetHistory(in *mtproto.TLMessagesGetHistory) (*mt
 			chats = append(chats, mChats.GetChatListByIdList(c.MD.UserId, chatIdList...)...)
 		},
 		func(channelIdList []int64) {
-			//// TODO: handler other...
-			//if channel != nil {
-			//	chats = append(chats, channel.ToUnsafeChat(c.MD.UserId))
-			//}
+			if channel != nil {
+				chats = append(chats, channel.ToUnsafeChannel(c.MD.UserId))
+			} else {
+				chats = append(chats, c.getChannelChatsByIds(channelIdList...)...)
+			}
 		})
 
-	var (
-		rValues *mtproto.Messages_Messages
-	)
-
-	//if !isChannel {
-	if boxList.Length() == limit {
+	var rValues *mtproto.Messages_Messages
+	if isChannel {
+		var offsetIdOffset *wrapperspb.Int32Value
+		if count.V > 0 && in.OffsetId > 0 {
+			offsetIdOffset = wrapperspb.Int32(count.V)
+		}
+		rValues = mtproto.MakeTLMessagesChannelMessages(&mtproto.Messages_Messages{
+			Inexact:        false,
+			Pts:            channel.Pts(),
+			Count:          count.V,
+			OffsetIdOffset: offsetIdOffset,
+			Messages:       messages,
+			Chats:          mtproto.ToSafeChats(chats),
+			Users:          mtproto.ToSafeUsers(users),
+		}).To_Messages_Messages()
+	} else if boxList.Length() == limit {
 		rValues = mtproto.MakeTLMessagesMessagesSlice(&mtproto.Messages_Messages{
 			Inexact:        false, // TODO: ???
 			Count:          count.V,
@@ -183,17 +181,6 @@ func (c *MessagesCore) MessagesGetHistory(in *mtproto.TLMessagesGetHistory) (*mt
 			Chats:    mtproto.ToSafeChats(chats),
 		}).To_Messages_Messages()
 	}
-	//} else {
-	//	rValues = mtproto.MakeTLMessagesChannelMessages(&mtproto.Messages_Messages{
-	//		Inexact:        false, // TODO: ???
-	//		Pts:            channel.Pts(),
-	//		Count:          count.V,
-	//		OffsetIdOffset: &wrapperspb.Int32Value{Value: channel.TopMessage() - in.OffsetId}, // TODO: ???
-	//		Messages:       messages,
-	//		Chats:          mtproto.ToSafeChats(chats),
-	//		Users:          mtproto.ToSafeUsers(users),
-	//	}).To_Messages_Messages()
-	//}
 
 	return rValues, nil
 }

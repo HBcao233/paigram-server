@@ -35,13 +35,17 @@ func (c *MessagesCore) MessagesSendMessage(in *mtproto.TLMessagesSendMessage) (*
 		peer = mtproto.FromInputPeer2(c.MD.UserId, in.Peer)
 	)
 
-	if !peer.IsChatOrUser() {
+	if !peer.IsChatOrUser() && !peer.IsChannel() {
 		c.Logger.Errorf("invalid peer: %v", in.Peer)
-		err := mtproto.ErrEnterpriseIsBlocked
-		return nil, err
+		return nil, mtproto.ErrPeerIdInvalid
 	}
 	if peer.PeerType == mtproto.PEER_CHAT {
 		if err := c.ensureChatNotMigrated(peer.PeerId); err != nil {
+			return nil, err
+		}
+	}
+	if peer.IsChannel() {
+		if _, err := c.loadParticipantChannel(peer.PeerId); err != nil {
 			return nil, err
 		}
 	}

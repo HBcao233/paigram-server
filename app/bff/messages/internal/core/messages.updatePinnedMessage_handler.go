@@ -31,10 +31,18 @@ func (c *MessagesCore) MessagesUpdatePinnedMessage(in *mtproto.TLMessagesUpdateP
 		rUpdates *mtproto.Updates
 	)
 
-	if !peer.IsChatOrUser() {
+	if !peer.IsChatOrUser() && !peer.IsChannel() {
 		c.Logger.Errorf("invalid peer: %v", in.Peer)
 		err := mtproto.ErrPeerIdInvalid
 		return nil, err
+	}
+	if err := c.ensureChatPeerNotMigrated(peer); err != nil {
+		return nil, err
+	}
+	if peer.IsChannel() {
+		if _, err := c.loadParticipantChannel(peer.PeerId); err != nil {
+			return nil, err
+		}
 	}
 
 	rUpdates, err := c.svcCtx.Dao.MsgClient.MsgUpdatePinnedMessage(c.ctx, &msgpb.TLMsgUpdatePinnedMessage{

@@ -25,8 +25,26 @@ import (
 // MessagesGetSearchResultsCalendar
 // messages.getSearchResultsCalendar#49f0bde9 peer:InputPeer filter:MessagesFilter offset_id:int offset_date:int = messages.SearchResultsCalendar;
 func (c *MessagesCore) MessagesGetSearchResultsCalendar(in *mtproto.TLMessagesGetSearchResultsCalendar) (*mtproto.Messages_SearchResultsCalendar, error) {
-	// TODO: not impl
-	c.Logger.Errorf("messages.getSearchResultsCalendar blocked, License key from https://teamgram.net required to unlock enterprise features.")
-
-	return nil, mtproto.ErrEnterpriseIsBlocked
+	peer := mtproto.FromInputPeer2(c.MD.UserId, in.GetPeer())
+	if peer.IsChannel() {
+		if _, err := c.loadParticipantChannel(peer.PeerId); err != nil {
+			return nil, err
+		}
+	} else if peer.PeerType == mtproto.PEER_CHAT {
+		if err := c.ensureChatNotMigrated(peer.PeerId); err != nil {
+			return nil, err
+		}
+	} else if peer.PeerType != mtproto.PEER_SELF && peer.PeerType != mtproto.PEER_USER {
+		return nil, mtproto.ErrPeerIdInvalid
+	}
+	return mtproto.MakeTLMessagesSearchResultsCalendar(&mtproto.Messages_SearchResultsCalendar{
+		Inexact:  false,
+		Count:    0,
+		MinDate:  0,
+		MinMsgId: 0,
+		Periods:  []*mtproto.SearchResultsCalendarPeriod{},
+		Messages: []*mtproto.Message{},
+		Chats:    []*mtproto.Chat{},
+		Users:    []*mtproto.User{},
+	}).To_Messages_SearchResultsCalendar(), nil
 }

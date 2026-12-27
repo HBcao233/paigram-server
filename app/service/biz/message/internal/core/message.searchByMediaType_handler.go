@@ -22,13 +22,24 @@ func (c *MessageCore) MessageSearchByMediaType(in *message.TLMessageSearchByMedi
 		boxList []*mtproto.MessageBox
 	)
 
-	switch in.GetMediaType() {
-	case mtproto.MEDIA_PHONE_CALL:
-		boxList = c.searchByPhoneCall(in.UserId, in.Offset, in.Limit)
-	case mtproto.MEDIA_PHOTOVIDEO:
-		boxList = c.searchByPhotoVideoMediaType(in.UserId, in.PeerType, in.PeerId, in.MediaType, in.Offset, in.Limit)
-	default:
-		boxList = c.searchByMediaType(in.UserId, in.PeerType, in.PeerId, in.MediaType, in.Offset, in.Limit)
+	if in.PeerType == mtproto.PEER_CHANNEL {
+		minId := c.channelMinId(in.UserId, in.PeerId, 0)
+		rows, err := c.svcCtx.Dao.ChannelStore.SearchByMediaPredicates(
+			c.ctx, in.PeerId, minId, in.Offset, channelMediaPredicates(in.MediaType), in.Limit)
+		if err != nil {
+			c.Logger.Errorf("message.searchByMediaType - error: %v", err)
+			return nil, err
+		}
+		boxList = c.makeChannelMessageBoxList(in.UserId, rows)
+	} else {
+		switch in.GetMediaType() {
+		case mtproto.MEDIA_PHONE_CALL:
+			boxList = c.searchByPhoneCall(in.UserId, in.Offset, in.Limit)
+		case mtproto.MEDIA_PHOTOVIDEO:
+			boxList = c.searchByPhotoVideoMediaType(in.UserId, in.PeerType, in.PeerId, in.MediaType, in.Offset, in.Limit)
+		default:
+			boxList = c.searchByMediaType(in.UserId, in.PeerType, in.PeerId, in.MediaType, in.Offset, in.Limit)
+		}
 	}
 
 	return mtproto.MakeTLMessageBoxList(&mtproto.MessageBoxList{

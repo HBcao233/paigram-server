@@ -31,15 +31,18 @@ func (c *MessagesCore) MessagesDeleteHistory(in *mtproto.TLMessagesDeleteHistory
 		peer = mtproto.FromInputPeer2(c.MD.UserId, in.Peer)
 	)
 
-	if peer.IsChannel() {
-		c.Logger.Errorf("messages.deleteHistory blocked, License key from https://teamgram.net required to unlock enterprise features.")
-		return nil, mtproto.ErrEnterpriseIsBlocked
-	}
-
-	if !peer.IsChatOrUser() {
+	if !peer.IsChatOrUser() && !peer.IsChannel() {
 		err := mtproto.ErrPeerIdInvalid
 		c.Logger.Errorf("messages.deleteHistory - error: %v", err)
 		return nil, err
+	}
+	if err := c.ensureChatPeerNotMigrated(peer); err != nil {
+		return nil, err
+	}
+	if peer.IsChannel() {
+		if _, err := c.loadParticipantChannel(peer.PeerId); err != nil {
+			return nil, err
+		}
 	}
 
 	if in.GetMinDate() != nil || in.GetMaxDate() != nil {

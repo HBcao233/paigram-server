@@ -45,6 +45,11 @@ func (c *MsgCore) MsgDeleteHistory(in *msg.TLMsgDeleteHistory) (*mtproto.Message
 		}
 
 	case mtproto.PEER_CHANNEL:
+		rValue, err = c.deleteChannelHistory(in)
+		if err != nil {
+			c.Logger.Errorf("msg.deleteHistory - channel error: %v", err)
+			return nil, err
+		}
 	default:
 		err = mtproto.ErrPeerIdInvalid
 		c.Logger.Errorf("msg.deleteHistory - error: %v", err)

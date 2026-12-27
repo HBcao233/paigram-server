@@ -39,6 +39,9 @@ func (c *MessagesCore) MessagesUnpinAllMessages(in *mtproto.TLMessagesUnpinAllMe
 		err := mtproto.ErrPeerIdInvalid
 		return nil, err
 	}
+	if err := c.ensureChatPeerNotMigrated(peer); err != nil {
+		return nil, err
+	}
 
 	rValues, err := c.svcCtx.Dao.MsgClient.MsgUnpinAllMessages(c.ctx, &msgpb.TLMsgUnpinAllMessages{
 		UserId:    c.MD.UserId,

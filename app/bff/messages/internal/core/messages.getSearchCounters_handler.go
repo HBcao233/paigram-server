@@ -37,6 +37,9 @@ func (c *MessagesCore) MessagesGetSearchCounters(in *mtproto.TLMessagesGetSearch
 		// TODO: not impl
 		return counters, nil
 	}
+	if err := c.ensureChatPeerNotMigrated(peer); err != nil {
+		return nil, err
+	}
 
 	for _, filter := range in.GetFilters() {
 		/*

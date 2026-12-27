@@ -11,7 +11,7 @@ import (
 
 	"github.com/teamgram/proto/mtproto"
 	"github.com/teamgram/teamgram-server/app/service/biz/message/internal/dal/dataobject"
-
+	"github.com/teamgram/teamgram-server/pkg/channelmsg"
 	"github.com/zeromicro/go-zero/core/logx"
 )
 
@@ -34,9 +34,15 @@ func (d *Dao) GetOffsetIdBackwardHistoryMessages(ctx context.Context, userId int
 				messages = append(messages, d.MakeMessageBox(ctx, userId, v))
 			})
 		_ = rList
-		// logx.WithContext(ctx).Infof("GetOffsetIdBackwardHistoryMessages: %v", rList)
 	case mtproto.PEER_CHANNEL:
-		logx.Errorf("blocked, License key from https://teamgram.net required to unlock enterprise features.")
+		minId = d.channelHistoryMinId(ctx, userId, peer.PeerId, minId)
+		rows, err := d.ChannelStore.BackwardByOffsetID(ctx, peer.PeerId, offsetId, minId, maxId, limit)
+		if err != nil {
+			logChannelError(ctx, "GetOffsetIdBackwardHistoryMessages", peer.PeerId, err)
+		}
+		for i := range rows {
+			messages = append(messages, channelmsg.MakeMessageBox(userId, &rows[i]))
+		}
 	}
 
 	messages = mtproto.ToSafeMessageBoxList(messages)
@@ -62,7 +68,14 @@ func (d *Dao) GetOffsetIdForwardHistoryMessages(ctx context.Context, userId int6
 			})
 		_ = rList
 	case mtproto.PEER_CHANNEL:
-		logx.Errorf("blocked, License key from https://teamgram.net required to unlock enterprise features.")
+		minId = d.channelHistoryMinId(ctx, userId, peer.PeerId, minId)
+		rows, err := d.ChannelStore.ForwardByOffsetID(ctx, peer.PeerId, offsetId, minId, maxId, limit)
+		if err != nil {
+			logChannelError(ctx, "GetOffsetIdForwardHistoryMessages", peer.PeerId, err)
+		}
+		for i := range rows {
+			messages = append(messages, channelmsg.MakeMessageBox(userId, &rows[i]))
+		}
 	}
 
 	messages = mtproto.ToSafeMessageBoxList(messages)
@@ -88,7 +101,14 @@ func (d *Dao) GetOffsetDateBackwardHistoryMessages(ctx context.Context, userId i
 			})
 		_ = rList
 	case mtproto.PEER_CHANNEL:
-		logx.Errorf("blocked, License key from https://teamgram.net required to unlock enterprise features.")
+		minId = d.channelHistoryMinId(ctx, userId, peer.PeerId, minId)
+		rows, err := d.ChannelStore.BackwardByOffsetDate(ctx, peer.PeerId, offsetDate, minId, maxId, limit)
+		if err != nil {
+			logChannelError(ctx, "GetOffsetDateBackwardHistoryMessages", peer.PeerId, err)
+		}
+		for i := range rows {
+			messages = append(messages, channelmsg.MakeMessageBox(userId, &rows[i]))
+		}
 	}
 
 	messages = mtproto.ToSafeMessageBoxList(messages)
@@ -114,7 +134,14 @@ func (d *Dao) GetOffsetDateForwardHistoryMessages(ctx context.Context, userId in
 			})
 		_ = rList
 	case mtproto.PEER_CHANNEL:
-		logx.Errorf("blocked, License key from https://teamgram.net required to unlock enterprise features.")
+		minId = d.channelHistoryMinId(ctx, userId, peer.PeerId, minId)
+		rows, err := d.ChannelStore.ForwardByOffsetDate(ctx, peer.PeerId, offsetDate, minId, maxId, limit)
+		if err != nil {
+			logChannelError(ctx, "GetOffsetDateForwardHistoryMessages", peer.PeerId, err)
+		}
+		for i := range rows {
+			messages = append(messages, channelmsg.MakeMessageBox(userId, &rows[i]))
+		}
 	}
 
 	messages = mtproto.ToSafeMessageBoxList(messages)
@@ -141,7 +168,14 @@ func (d *Dao) GetOffsetIdBackwardUnreadMentions(ctx context.Context, userId int6
 			})
 		_ = rList
 	case mtproto.PEER_CHANNEL:
-		logx.Errorf("blocked, License key from https://teamgram.net required to unlock enterprise features.")
+		minId = d.channelHistoryMinId(ctx, userId, peer.PeerId, minId)
+		rows, err := d.ChannelStore.MentionedUnread(ctx, peer.PeerId, minId, offsetId, maxId, limit, false)
+		if err != nil {
+			logChannelError(ctx, "GetOffsetIdBackwardUnreadMentions", peer.PeerId, err)
+		}
+		for i := range rows {
+			messages = append(messages, channelmsg.MakeMessageBox(userId, &rows[i]))
+		}
 	}
 	return
 }
@@ -165,7 +199,29 @@ func (d *Dao) GetOffsetIdForwardUnreadMentions(ctx context.Context, userId int64
 			})
 		_ = rList
 	case mtproto.PEER_CHANNEL:
-		logx.Errorf("blocked, License key from https://teamgram.net required to unlock enterprise features.")
+		minId = d.channelHistoryMinId(ctx, userId, peer.PeerId, minId)
+		rows, err := d.ChannelStore.MentionedUnread(ctx, peer.PeerId, minId, offsetId, maxId, limit, true)
+		if err != nil {
+			logChannelError(ctx, "GetOffsetIdForwardUnreadMentions", peer.PeerId, err)
+		}
+		for i := range rows {
+			messages = append(messages, channelmsg.MakeMessageBox(userId, &rows[i]))
+		}
 	}
 	return
+}
+
+func (d *Dao) channelHistoryMinId(ctx context.Context, userId, channelId int64, minId int32) int32 {
+	availableMinId, err := d.ChannelStore.SelectAvailableMinID(ctx, channelId, userId)
+	if err == nil && availableMinId > minId {
+		return availableMinId
+	}
+	return minId
+}
+
+func logChannelError(ctx context.Context, method string, channelId int64, err error) {
+	if err == nil {
+		return
+	}
+	logx.WithContext(ctx).Errorf("%s - channel %d error: %v", method, channelId, err)
 }

@@ -26,9 +26,11 @@ func (c *MessageCore) MessageUpdatePinnedMessageId(in *message.TLMessageUpdatePi
 			c.Logger.Errorf("message.updatePinnedMessageId - error: %v", err)
 		}
 	case mtproto.PEER_CHANNEL:
-		c.Logger.Errorf("message.updatePinnedMessageId blocked, License key from https://teamgram.net required to unlock enterprise features.")
-
-		return nil, mtproto.ErrEnterpriseIsBlocked
+		_, err := c.svcCtx.Dao.ChannelStore.UpdatePinned(c.ctx, in.PeerId, in.Id, mtproto.FromBool(in.Pinned))
+		if err != nil {
+			c.Logger.Errorf("message.updatePinnedMessageId - error: %v", err)
+			return nil, err
+		}
 	}
 
 	return mtproto.BoolTrue, nil

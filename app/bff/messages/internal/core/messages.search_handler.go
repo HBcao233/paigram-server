@@ -22,6 +22,7 @@ import (
 	"math"
 
 	"github.com/teamgram/proto/mtproto"
+	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
 	chatpb "github.com/teamgram/teamgram-server/app/service/biz/chat/chat"
 	"github.com/teamgram/teamgram-server/app/service/biz/message/message"
 	userpb "github.com/teamgram/teamgram-server/app/service/biz/user/user"
@@ -55,10 +56,17 @@ func (c *MessagesCore) MessagesSearch(in *mtproto.TLMessagesSearch) (*mtproto.Me
 	}
 
 	peer := mtproto.FromInputPeer2(c.MD.UserId, in.Peer)
+	var channel *channelpb.MutableChannel
 	if peer.IsChannel() {
-		// TODO: not impl
-		c.Logger.Errorf("messages.search blocked, License key from https://teamgram.net required to unlock enterprise features.")
-		return nil, mtproto.ErrEnterpriseIsBlocked
+		channel, err = c.loadParticipantChannel(peer.PeerId)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if peer.PeerType == mtproto.PEER_CHAT {
+		if err := c.ensureChatNotMigrated(peer.PeerId); err != nil {
+			return nil, err
+		}
 	}
 
 	if in.GetFromId() != nil {
@@ -331,8 +339,27 @@ func (c *MessagesCore) MessagesSearch(in *mtproto.TLMessagesSearch) (*mtproto.Me
 			rValues.Chats = append(rValues.Chats, mChats.GetChatListByIdList(c.MD.UserId, chatIdList...)...)
 		},
 		func(channelIdList []int64) {
-			// ignore it
+			if channel != nil {
+				rValues.Chats = append(rValues.Chats, channel.ToUnsafeChannel(c.MD.UserId))
+			} else {
+				rValues.Chats = append(rValues.Chats, c.getChannelChatsByIds(channelIdList...)...)
+			}
 		})
+
+	if channel != nil {
+		count := rValues.Count
+		if count == 0 {
+			count = int32(len(rValues.Messages))
+		}
+		return mtproto.MakeTLMessagesChannelMessages(&mtproto.Messages_Messages{
+			Inexact:  false,
+			Pts:      channel.Pts(),
+			Count:    count,
+			Messages: rValues.Messages,
+			Chats:    rValues.Chats,
+			Users:    rValues.Users,
+		}).To_Messages_Messages(), nil
+	}
 
 	return rValues, nil
 }

@@ -45,9 +45,11 @@ func (c *MsgCore) MsgDeleteMessages(in *msg.TLMsgDeleteMessages) (*mtproto.Messa
 			}
 		}
 	case mtproto.PEER_CHANNEL:
-		err = mtproto.ErrPeerIdInvalid
-		c.Logger.Errorf("DeleteMessages - error: %v", err)
-		return nil, err
+		rValue, err = c.deleteChannelMessages(in)
+		if err != nil {
+			c.Logger.Errorf("msg.deleteMessages - channel error: %v", err)
+			return nil, err
+		}
 	default:
 		err = mtproto.ErrPeerIdInvalid
 		c.Logger.Errorf("DeleteMessages - error: %v", err)

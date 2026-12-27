@@ -36,6 +36,9 @@ func (c *MessagesCore) MessagesToggleNoForwards(in *mtproto.TLMessagesToggleNoFo
 		c.Logger.Errorf("messages.toggleNoForwards - error: %v", err)
 		return nil, err
 	}
+	if err := c.ensureChatPeerNotMigrated(peer); err != nil {
+		return nil, err
+	}
 
 	chat, err := c.svcCtx.Dao.ChatClient.Client().ChatToggleNoForwards(c.ctx, &chatpb.TLChatToggleNoForwards{
 		ChatId:     peer.PeerId,

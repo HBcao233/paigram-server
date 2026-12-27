@@ -34,10 +34,13 @@ func (c *MessageCore) MessageGetHistoryMessagesCount(in *message.TLMessageGetHis
 				"deleted":    0,
 			})
 	case mtproto.PEER_CHANNEL:
-		count = c.svcCtx.Dao.CommonDAO.CalcSize(c.ctx, "channel_messages", map[string]interface{}{
-			"channel_id": in.PeerId,
-			"deleted":    0,
-		})
+		minId := c.channelMinId(in.UserId, in.PeerId, 0)
+		sz, err := c.svcCtx.Dao.ChannelStore.CountMessages(c.ctx, in.PeerId, minId, nil)
+		if err != nil {
+			c.Logger.Errorf("message.getHistoryMessagesCount - error: %v", err)
+			return nil, err
+		}
+		count = int(sz)
 	default:
 		c.Logger.Errorf("invalid peer: (%d, %d, %d)", in.UserId, in.PeerType, in.PeerId)
 	}

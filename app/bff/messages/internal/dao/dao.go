@@ -24,6 +24,7 @@ import (
 	"github.com/teamgram/teamgram-server/app/bff/messages/internal/config"
 	msg_client "github.com/teamgram/teamgram-server/app/messenger/msg/msg/client"
 	sync_client "github.com/teamgram/teamgram-server/app/messenger/sync/client"
+	channel_client "github.com/teamgram/teamgram-server/app/service/biz/channel/client"
 	chat_client "github.com/teamgram/teamgram-server/app/service/biz/chat/client"
 	dialog_client "github.com/teamgram/teamgram-server/app/service/biz/dialog/client"
 	message_client "github.com/teamgram/teamgram-server/app/service/biz/message/client"
@@ -35,7 +36,8 @@ import (
 type Dao struct {
 	msg_client.MsgClient
 	user_client.UserClient
-	ChatClient *chat_client.ChatClientHelper
+	ChatClient    *chat_client.ChatClientHelper
+	ChannelClient channel_client.ChannelClient
 	media_client.MediaClient
 	message_client.MessageClient
 	idgen_client.IDGenClient2
@@ -48,6 +50,7 @@ func New(c config.Config) *Dao {
 		MsgClient:     msg_client.NewMsgClient(rpcx.GetCachedRpcClient(c.MsgClient)),
 		UserClient:    user_client.NewUserClient(rpcx.GetCachedRpcClient(c.UserClient)),
 		ChatClient:    chat_client.NewChatClientHelper(rpcx.GetCachedRpcClient(c.ChatClient)),
+		ChannelClient: channel_client.NewChannelClient(rpcx.GetCachedRpcClient(c.ChannelClient)),
 		MediaClient:   media_client.NewMediaClient(rpcx.GetCachedRpcClient(c.MediaClient)),
 		DialogClient:  dialog_client.NewDialogClient(rpcx.GetCachedRpcClient(c.DialogClient)),
 		IDGenClient2:  idgen_client.NewIDGenClient2(rpcx.GetCachedRpcClient(c.IdgenClient)),

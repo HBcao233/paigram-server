@@ -88,8 +88,11 @@ func (c *MsgCore) MsgSendMessageV2(in *msg.TLMsgSendMessageV2) (*mtproto.Updates
 			}
 		}
 	case mtproto.PEER_CHANNEL:
-		c.Logger.Errorf("msg.sendMessageV2 blocked, License key from https://teamgram.net required to unlock enterprise features.")
-		return nil, mtproto.ErrEnterpriseIsBlocked
+		rUpdates, err = c.sendChannelOutgoingMessageList(in.UserId, in.AuthKeyId, in.PeerId, outBoxList)
+		if err != nil {
+			c.Logger.Errorf("msg.sendMessageV2 - channel error: %v", err)
+			return nil, err
+		}
 	default:
 		c.Logger.Errorf("msg.sendMessageV2 - error: invalid peer(%v)", peer)
 		err = mtproto.ErrPeerIdInvalid

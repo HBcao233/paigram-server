@@ -65,6 +65,7 @@ func (s *Server) Initialize() error {
 					IdgenClient:     c.IdgenClient,
 					UserClient:      c.BizServiceClient,
 					ChatClient:      c.BizServiceClient,
+					ChannelClient:   c.BizServiceClient,
 					SyncClient:      c.SyncClient,
 					InboxClient:     c.InboxClient,
 					DialogClient:    c.BizServiceClient,

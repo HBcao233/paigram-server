@@ -59,9 +59,15 @@ func (c *MessagesCore) MessagesEditMessage(in *mtproto.TLMessagesEditMessage) (*
 			IdList: []int32{in.Id},
 		})
 	case mtproto.PEER_CHANNEL:
-		c.Logger.Errorf("messages.editMessage blocked, License key from https://teamgram.net required to unlock enterprise features.")
-
-		return nil, mtproto.ErrEnterpriseIsBlocked
+		if _, err = c.loadParticipantChannel(peer.PeerId); err != nil {
+			return nil, err
+		}
+		box, err2 := c.getChannelMessageBoxById(peer.PeerId, in.Id)
+		if err2 != nil {
+			c.Logger.Errorf("messages.editMessage - channel message error: %v", err2)
+			return nil, err2
+		}
+		editMessages = &message.Vector_MessageBox{Datas: []*mtproto.MessageBox{box}}
 	default:
 		c.Logger.Errorf("invalid peer: %v", in.Peer)
 		err = mtproto.ErrPeerIdInvalid
@@ -76,7 +82,17 @@ func (c *MessagesCore) MessagesEditMessage(in *mtproto.TLMessagesEditMessage) (*
 
 	// TODO(@benqi): check
 	// editMessage := editMessages[0]
-	if editMessages.Datas[0].SenderUserId != c.MD.UserId {
+	canEdit := editMessages.Datas[0].SenderUserId == c.MD.UserId
+	if !canEdit && peer.IsChannel() {
+		m, err2 := c.loadParticipantChannel(peer.PeerId)
+		if err2 != nil {
+			return nil, err2
+		}
+		if p, ok := m.GetChannelParticipant(c.MD.UserId); ok && p.GetAdminRights() != nil && p.GetAdminRights().GetEditMessages() {
+			canEdit = true
+		}
+	}
+	if !canEdit {
 		err = mtproto.ErrMessageAuthorRequired
 		c.Logger.Errorf("messages.editMessage - emptyMessage(%d)", in.Id)
 		return nil, err

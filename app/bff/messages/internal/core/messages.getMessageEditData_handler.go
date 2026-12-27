@@ -82,6 +82,11 @@ func (c *MessagesCore) MessagesGetMessageEditData(in *mtproto.TLMessagesGetMessa
 	case mtproto.PEER_SELF,
 		mtproto.PEER_USER,
 		mtproto.PEER_CHAT:
+		if peer.PeerType == mtproto.PEER_CHAT {
+			if err = c.ensureChatNotMigrated(peer.PeerId); err != nil {
+				return nil, err
+			}
+		}
 		boxMsg, err = c.svcCtx.Dao.MessageClient.MessageGetUserMessage(c.ctx, &message.TLMessageGetUserMessage{
 			UserId: c.MD.UserId,
 			Id:     in.Id,
@@ -127,10 +132,21 @@ func (c *MessagesCore) MessagesGetMessageEditData(in *mtproto.TLMessagesGetMessa
 			}
 		}
 	case mtproto.PEER_CHANNEL:
-		// TODO: not impl
-		c.Logger.Errorf("messages.getMessageEditData blocked, License key from https://teamgram.net required to unlock enterprise features.")
-
-		return nil, mtproto.ErrEnterpriseIsBlocked
+		m, err2 := c.loadParticipantChannel(peer.PeerId)
+		if err2 != nil {
+			return nil, err2
+		}
+		boxMsg, err = c.getChannelMessageBoxById(peer.PeerId, in.Id)
+		if err != nil {
+			c.Logger.Errorf("messages.getMessageEditData - error: %v", err)
+			return nil, err
+		}
+		if boxMsg.SenderUserId != c.MD.UserId {
+			p, ok := m.GetChannelParticipant(c.MD.UserId)
+			if !ok || p.GetAdminRights() == nil || !p.GetAdminRights().GetEditMessages() {
+				return nil, mtproto.ErrMessageAuthorRequired
+			}
+		}
 	default:
 		err = mtproto.ErrPeerIdInvalid
 		c.Logger.Errorf("messages.getMessageEditData - error: %v", err)

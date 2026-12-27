@@ -34,9 +34,13 @@ func (c *MessageCore) MessageSearchByPinned(in *message.TLMessageSearchByPinned)
 				boxList = append(boxList, c.svcCtx.Dao.MakeMessageBox(c.ctx, in.UserId, v))
 			})
 	case mtproto.PEER_CHANNEL:
-		c.Logger.Errorf("message.searchByPinned blocked, License key from https://teamgram.net required to unlock enterprise features.")
-
-		return nil, mtproto.ErrEnterpriseIsBlocked
+		minId := c.channelMinId(in.UserId, in.PeerId, 0)
+		rows, err := c.svcCtx.Dao.ChannelStore.SelectPinned(c.ctx, in.PeerId, minId)
+		if err != nil {
+			c.Logger.Errorf("message.searchByPinned - error: %v", err)
+			return nil, err
+		}
+		boxList = c.makeChannelMessageBoxList(in.UserId, rows)
 	}
 
 	return mtproto.MakeTLMessageBoxList(&mtproto.MessageBoxList{

@@ -73,6 +73,11 @@ func (c *MessagesCore) MessagesGetMessagesViews(in *mtproto.TLMessagesGetMessage
 		c.Logger.Errorf("messages.getMessagesViews#5784d3e - error: %v, invalid request, len(id) == 0", err)
 		return nil, err
 	}
+	if peer.PeerType == mtproto.PEER_CHAT {
+		if err := c.ensureChatNotMigrated(peer.PeerId); err != nil {
+			return nil, err
+		}
+	}
 
 	switch peer.PeerType {
 	case mtproto.PEER_SELF, mtproto.PEER_USER, mtproto.PEER_CHAT:
@@ -147,6 +152,36 @@ func (c *MessagesCore) MessagesGetMessagesViews(in *mtproto.TLMessagesGetMessage
 			}
 		})
 	case mtproto.PEER_CHANNEL:
+		if _, err := c.loadParticipantChannel(peer.PeerId); err != nil {
+			return nil, err
+		}
+		boxes, err := c.getChannelMessageBoxesByIds(peer.PeerId, in.Id)
+		if err != nil {
+			return nil, err
+		}
+		boxById := make(map[int32]*mtproto.MessageBox, len(boxes))
+		for _, box := range boxes {
+			boxById[box.MessageId] = box
+		}
+		views := make([]*mtproto.MessageViews, 0, len(in.Id))
+		for _, id := range in.Id {
+			var view *mtproto.MessageViews
+			if box, ok := boxById[id]; ok && box.Message != nil {
+				view = mtproto.MakeTLMessageViews(&mtproto.MessageViews{
+					Views:    box.Message.GetViews(),
+					Forwards: box.Message.GetForwards(),
+					Replies:  box.Message.GetReplies(),
+				}).To_MessageViews()
+			} else {
+				view = mtproto.MakeTLMessageViews(&mtproto.MessageViews{}).To_MessageViews()
+			}
+			views = append(views, view)
+		}
+		return mtproto.MakeTLMessagesMessageViews(&mtproto.Messages_MessageViews{
+			Views: views,
+			Chats: []*mtproto.Chat{},
+			Users: []*mtproto.User{},
+		}).To_Messages_MessageViews(), nil
 		//channel, err := c.svcCtx.Dao.ChannelClient.ChannelGetMutableChannel(
 		//	c.ctx,
 		//	&channelpb.TLChannelGetMutableChannel{

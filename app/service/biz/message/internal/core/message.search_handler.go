@@ -69,9 +69,13 @@ func (c *MessageCore) MessageSearch(in *message.TLMessageSearch) (*mtproto.Messa
 				})
 		}
 	case mtproto.PEER_CHANNEL:
-		c.Logger.Errorf("message.search blocked, License key from https://teamgram.net required to unlock enterprise features.")
-
-		return nil, mtproto.ErrEnterpriseIsBlocked
+		minId := c.channelMinId(in.UserId, in.PeerId, 0)
+		rows, err := c.svcCtx.Dao.ChannelStore.SearchText(c.ctx, in.PeerId, minId, in.Offset, q, in.Limit)
+		if err != nil {
+			c.Logger.Errorf("message.search - error: %v", err)
+			return nil, err
+		}
+		boxList = c.makeChannelMessageBoxList(in.UserId, rows)
 	}
 
 	if boxList == nil {

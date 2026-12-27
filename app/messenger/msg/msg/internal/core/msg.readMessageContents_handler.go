@@ -26,6 +26,17 @@ func (c *MsgCore) MsgReadMessageContents(in *msg.TLMsgReadMessageContents) (*mtp
 		pts, ptsCount int32
 	)
 
+	if in.PeerType == mtproto.PEER_CHANNEL {
+		if _, err := c.loadChannelAll(in.PeerId); err != nil {
+			return nil, err
+		}
+		pts, _ = c.svcCtx.Dao.ChannelStore.SelectPts(c.ctx, in.PeerId)
+		return mtproto.MakeTLMessagesAffectedMessages(&mtproto.Messages_AffectedMessages{
+			Pts:      pts,
+			PtsCount: 0,
+		}).To_Messages_AffectedMessages(), nil
+	}
+
 	affected, _ := c.readMentionedMessageContents(in)
 	ptsCount += affected
 	affected, _ = c.readMediaUnreadMessageContents(in)

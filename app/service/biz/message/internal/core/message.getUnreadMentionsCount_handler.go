@@ -35,11 +35,13 @@ func (c *MessageCore) MessageGetUnreadMentionsCount(in *message.TLMessageGetUnre
 				"deleted":      0,
 			})
 	case mtproto.PEER_CHANNEL:
-		sz = c.svcCtx.Dao.CommonDAO.CalcSize(c.ctx, "channel_unread_mentions", map[string]interface{}{
-			"user_id":    in.UserId,
-			"channel_id": in.PeerId,
-			"deleted":    0,
-		})
+		minId := c.channelMinId(in.UserId, in.PeerId, 0)
+		cnt, err := c.svcCtx.Dao.ChannelStore.CountMentions(c.ctx, in.PeerId, minId)
+		if err != nil {
+			c.Logger.Errorf("message.getUnreadMentionsCount - error: %v", err)
+			return nil, err
+		}
+		sz = int(cnt)
 	default:
 		// TODO: log
 	}

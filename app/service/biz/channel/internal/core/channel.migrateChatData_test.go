@@ -126,6 +126,48 @@ func TestBuildChatMigrationBundleIsStableForRetries(t *testing.T) {
 	}
 }
 
+func TestRewriteMigrationMessagePeer(t *testing.T) {
+	raw, err := jsonx.MarshalToString(mtproto.MakeTLMessage(&mtproto.Message{
+		Id:          3,
+		PeerId:      mtproto.MakePeerChat(10),
+		SavedPeerId: mtproto.MakePeerChat(10),
+		ReplyTo: mtproto.MakeTLMessageReplyHeader(&mtproto.MessageReplyHeader{
+			ReplyToMsgId:  2,
+			ReplyToPeerId: mtproto.MakePeerChat(10),
+		}).To_MessageReplyHeader(),
+	}).To_Message())
+	if err != nil {
+		t.Fatalf("marshal message: %v", err)
+	}
+
+	rewritten := rewriteMigrationMessagePeer(raw, 10, 99)
+	var msg mtproto.Message
+	if err = jsonx.UnmarshalFromString(rewritten, &msg); err != nil {
+		t.Fatalf("unmarshal rewritten message: %v", err)
+	}
+	if msg.GetPeerId().GetPredicateName() != mtproto.Predicate_peerChannel || msg.GetPeerId().GetChannelId() != 99 {
+		t.Fatalf("peer_id should point to channel 99, got %+v", msg.GetPeerId())
+	}
+	if msg.GetSavedPeerId().GetChannelId() != 99 {
+		t.Fatalf("saved_peer_id should point to channel 99, got %+v", msg.GetSavedPeerId())
+	}
+	if msg.GetReplyTo().GetReplyToPeerId().GetChannelId() != 99 {
+		t.Fatalf("reply_to_peer_id should point to channel 99, got %+v", msg.GetReplyTo().GetReplyToPeerId())
+	}
+}
+
+func TestMigrationAvailableMinId(t *testing.T) {
+	if got := migrationAvailableMinId(true, 7); got != 7 {
+		t.Fatalf("expected hidden prehistory available_min_id 7, got %d", got)
+	}
+	if got := migrationAvailableMinId(false, 7); got != 0 {
+		t.Fatalf("expected visible prehistory available_min_id 0, got %d", got)
+	}
+	if got := migrationAvailableMinId(true, 0); got != 0 {
+		t.Fatalf("expected zero migration point available_min_id 0, got %d", got)
+	}
+}
+
 func TestCollectChatParticipantIds(t *testing.T) {
 	chat := &mtproto.MutableChat{
 		Chat: &mtproto.ImmutableChat{Id: 10, Creator: 1001, Title: "test"},

@@ -20,6 +20,7 @@ package core
 
 import (
 	"github.com/teamgram/proto/mtproto"
+	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
 	chatpb "github.com/teamgram/teamgram-server/app/service/biz/chat/chat"
 	messagepb "github.com/teamgram/teamgram-server/app/service/biz/message/message"
 	userpb "github.com/teamgram/teamgram-server/app/service/biz/user/user"
@@ -32,9 +33,9 @@ func (c *MessagesCore) MessagesGetUnreadMentions(in *mtproto.TLMessagesGetUnread
 	var (
 		err  error
 		peer = mtproto.FromInputPeer2(c.MD.UserId, in.GetPeer())
-		chat *mtproto.MutableChat
-		// channel   *channelpb.MutableChannel
-		// isChannel bool
+		chat      *mtproto.MutableChat
+		channel   *channelpb.MutableChannel
+		isChannel bool
 		minId   = in.MinId
 		limit   = in.Limit
 		rValues *mtproto.Messages_Messages
@@ -74,41 +75,19 @@ func (c *MessagesCore) MessagesGetUnreadMentions(in *mtproto.TLMessagesGetUnread
 			Users:    []*mtproto.User{},
 		}).To_Messages_Messages()
 	case mtproto.PEER_CHANNEL:
-		//// 400	CHANNEL_INVALID	The provided channel is invalid
-		//// 400	CHANNEL_PRIVATE	You haven't joined this channel/supergroup
-		//channel, err = c.svcCtx.Dao.ChannelClient.ChannelGetMutableChannel(
-		//	c.ctx,
-		//	&channelpb.TLChannelGetMutableChannel{
-		//		ChannelId: peer.PeerId,
-		//		Id:        []int64{c.MD.UserId},
-		//	})
-		//if err != nil {
-		//	err = mtproto.ErrPeerIdInvalid
-		//	c.Logger.Errorf("messages.getHistory - error: %v", err)
-		//	return nil, err
-		//}
-		//
-		//me := channel.GetImmutableChannelParticipant(c.MD.UserId)
-		//if me != nil {
-		//	minId = int32(mathx.MaxInt(int(me.AvailableMinId), int(in.MinId)))
-		//}
-		//
-		//isChannel = true
-		//// TODO(@benqi): check kicked
-		//_ = channel
-		//
-		//rValues = mtproto.MakeTLMessagesChannelMessages(&mtproto.Messages_Messages{
-		//	Messages: []*mtproto.Message{},
-		//	Chats:    []*mtproto.Chat{},
-		//	Users:    []*mtproto.User{},
-		//	Inexact:  false,
-		//	Count:    0,
-		//	NextRate: nil,
-		//	Pts:      channel.Pts(),
-		//}).To_Messages_Messages()
-		c.Logger.Errorf("messages.readHistory blocked, License key from https://teamgram.net required to unlock enterprise features.")
-
-		return nil, mtproto.ErrEnterpriseIsBlocked
+		channel, err = c.loadParticipantChannel(peer.PeerId)
+		if err != nil {
+			return nil, err
+		}
+		isChannel = true
+		rValues = mtproto.MakeTLMessagesChannelMessages(&mtproto.Messages_Messages{
+			Messages: []*mtproto.Message{},
+			Chats:    []*mtproto.Chat{},
+			Users:    []*mtproto.User{},
+			Inexact:  false,
+			Count:    0,
+			Pts:      channel.Pts(),
+		}).To_Messages_Messages()
 	default:
 		err = mtproto.ErrPeerIdInvalid
 		c.Logger.Errorf("messages.getHistory - error: %v", err)
@@ -129,9 +108,9 @@ func (c *MessagesCore) MessagesGetUnreadMentions(in *mtproto.TLMessagesGetUnread
 			MaxInt:    in.MaxId,
 		})
 
-	//if isChannel {
-	//	rValues.Count = boxList.Length()
-	//}
+	if isChannel {
+		rValues.Count = boxList.Length()
+	}
 
 	boxList.Visit(c.MD.UserId,
 		func(messageList []*mtproto.Message) {
@@ -152,14 +131,11 @@ func (c *MessagesCore) MessagesGetUnreadMentions(in *mtproto.TLMessagesGetUnread
 			rValues.Chats = append(rValues.Chats, mChats.GetChatListByIdList(c.MD.UserId, chatIdList...)...)
 		},
 		func(channelIdList []int64) {
-			//mChannels, _ := c.svcCtx.Dao.ChannelClient.ChannelGetChannelListByIdList(c.ctx,
-			//	&channelpb.TLChannelGetChannelListByIdList{
-			//		SelfUserId: c.MD.UserId,
-			//		Id:         channelIdList,
-			//	})
-			//if len(mChannels.GetDatas()) > 0 {
-			//	rValues.Chats = append(rValues.Chats, mChannels.GetDatas()...)
-			//}
+			if channel != nil {
+				rValues.Chats = append(rValues.Chats, channel.ToUnsafeChannel(c.MD.UserId))
+			} else {
+				rValues.Chats = append(rValues.Chats, c.getChannelChatsByIds(channelIdList...)...)
+			}
 		})
 
 	return rValues, nil

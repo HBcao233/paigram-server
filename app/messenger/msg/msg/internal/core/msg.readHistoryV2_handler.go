@@ -37,6 +37,10 @@ func (c *MsgCore) MsgReadHistoryV2(in *msg.TLMsgReadHistoryV2) (*mtproto.Message
 		maxId         = in.MaxId
 	)
 
+	if in.PeerType == mtproto.PEER_CHANNEL {
+		return c.readChannelHistory(in)
+	}
+
 	dlg, err := c.svcCtx.Dao.DialogsDAO.SelectDialog(c.ctx, in.UserId, in.PeerType, in.PeerId)
 	if err != nil {
 		c.Logger.Errorf("msg.readHistoryV2 - error: invalid peer %v", err)

@@ -21,6 +21,7 @@ package core
 import (
 	"context"
 	"math/rand"
+	"sort"
 	"time"
 
 	"github.com/teamgram/proto/mtproto"
@@ -72,10 +73,19 @@ func (c *MessagesCore) MessagesForwardMessages(in *mtproto.TLMessagesForwardMess
 			saved = true
 		}
 	case mtproto.PEER_CHAT:
+		if err = c.ensureChatNotMigrated(toPeer.PeerId); err != nil {
+			return nil, err
+		}
 	case mtproto.PEER_CHANNEL:
+		if _, err = c.loadParticipantChannel(toPeer.PeerId); err != nil {
+			return nil, err
+		}
 	default:
 		err = mtproto.ErrPeerIdInvalid
 		c.Logger.Errorf("messages.forwardMessages#708e0195 - error: %v", err)
+		return nil, err
+	}
+	if err = c.ensureChatPeerNotMigrated(fromPeer); err != nil {
 		return nil, err
 	}
 
@@ -166,10 +176,21 @@ func (c *MessagesCore) makeForwardMessages(
 
 	switch fromPeer.PeerType {
 	case mtproto.PEER_CHANNEL:
-		// TODO: not impl
-		c.Logger.Errorf("messages.forwardMessages blocked, License key from https://teamgram.net required to unlock enterprise features.")
-
-		return nil, mtproto.ErrEnterpriseIsBlocked
+		ch, err := c.loadParticipantChannel(fromPeer.PeerId)
+		if err != nil {
+			return nil, err
+		}
+		if ch.Channel.GetNoforwards() {
+			return nil, mtproto.ErrChatForwardsRestricted
+		}
+		boxes, err := c.getChannelMessageBoxesByIds(fromPeer.PeerId, idList)
+		if err != nil {
+			return nil, err
+		}
+		sort.Slice(boxes, func(i, j int) bool {
+			return boxes[i].MessageId > boxes[j].MessageId
+		})
+		messageList = &message.Vector_MessageBox{Datas: boxes}
 	default:
 		messageList, _ = c.svcCtx.Dao.MessageClient.MessageGetUserMessageList(c.ctx, &message.TLMessageGetUserMessageList{
 			UserId: c.MD.UserId,
@@ -178,6 +199,9 @@ func (c *MessagesCore) makeForwardMessages(
 		if messageList.Length() > 0 {
 			msgBox0 := messageList.Datas[0]
 			if msgBox0.PeerType == mtproto.PEER_CHAT {
+				if err := c.ensureChatNotMigrated(msgBox0.PeerId); err != nil {
+					return nil, err
+				}
 				chat, err := c.svcCtx.Dao.ChatClient.Client().ChatGetMutableChat(c.ctx, &chatpb.TLChatGetMutableChat{
 					ChatId: msgBox0.PeerId,
 				})

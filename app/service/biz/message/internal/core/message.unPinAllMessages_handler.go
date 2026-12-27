@@ -31,9 +31,11 @@ func (c *MessageCore) MessageUnPinAllMessages(in *message.TLMessageUnPinAllMessa
 			c.svcCtx.Dao.MessagesDAO.UpdateUnPinnedByIdList(c.ctx, in.UserId, idList)
 		}
 	case mtproto.PEER_CHANNEL:
-		c.Logger.Errorf("message.unPinAllMessages blocked, License key from https://teamgram.net required to unlock enterprise features.")
-
-		return nil, mtproto.ErrEnterpriseIsBlocked
+		minId := c.channelMinId(in.UserId, in.PeerId, 0)
+		idList, _ = c.svcCtx.Dao.ChannelStore.SelectPinnedIDs(c.ctx, in.PeerId, minId)
+		if len(idList) > 0 {
+			_, _ = c.svcCtx.Dao.ChannelStore.UpdateUnpinnedAll(c.ctx, in.PeerId)
+		}
 	}
 
 	return &message.Vector_Int{

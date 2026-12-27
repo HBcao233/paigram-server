@@ -86,11 +86,6 @@ func (c *DialogsCore) MessagesGetDialogs(in *mtproto.TLMessagesGetDialogs) (*mtp
 
 	for _, dialogEx := range dialogExtList {
 		peer2 := mtproto.FromPeer(dialogEx.GetDialog().GetPeer())
-
-		if peer2.IsChannel() {
-			c.Logger.Errorf("messages.getDialogs blocked, License key from https://teamgram.net required to unlock enterprise features.")
-		}
-
 		dialogEx.Dialog.NotifySettings = userpb.FindPeerPeerNotifySettings(notifySettingsList, peer2)
 	}
 
@@ -107,14 +102,15 @@ func (c *DialogsCore) MessagesGetDialogs(in *mtproto.TLMessagesGetDialogs) (*mtp
 		c.MD.UserId,
 		func(ctx context.Context, selfUserId int64, id ...dialog.TopMessageId) []*mtproto.Message {
 			var (
-				msgList   = make([]*mtproto.Message, 0, len(id))
-				msgIdList = make([]int32, 0, len(id))
+				msgList      = make([]*mtproto.Message, 0, len(id))
+				msgIdList    = make([]int32, 0, len(id))
+				channelItems = make([]dialog.TopMessageId, 0)
 			)
 			for _, id2 := range id {
-				if !id2.Peer.IsChannel() {
-					msgIdList = append(msgIdList, id2.TopMessage)
+				if id2.Peer.IsChannel() {
+					channelItems = append(channelItems, id2)
 				} else {
-					c.Logger.Errorf("blocked, License key from https://teamgram.net required to unlock enterprise features.")
+					msgIdList = append(msgIdList, id2.TopMessage)
 				}
 			}
 			if len(msgIdList) > 0 {
@@ -125,6 +121,9 @@ func (c *DialogsCore) MessagesGetDialogs(in *mtproto.TLMessagesGetDialogs) (*mtp
 				boxList.Walk(func(idx int, v *mtproto.MessageBox) {
 					msgList = append(msgList, v.ToMessage(c.MD.UserId))
 				})
+			}
+			if len(channelItems) > 0 {
+				msgList = append(msgList, c.getChannelTopMessages(channelItems)...)
 			}
 
 			return msgList
@@ -149,8 +148,7 @@ func (c *DialogsCore) MessagesGetDialogs(in *mtproto.TLMessagesGetDialogs) (*mtp
 			return chats.GetChatListByIdList(c.MD.UserId, id...)
 		},
 		func(ctx context.Context, selfUserId int64, id ...int64) []*mtproto.Chat {
-			c.Logger.Errorf("blocked, License key from https://teamgram.net required to unlock enterprise features.")
-			return []*mtproto.Chat{}
+			return c.getChannelChatsByIds(id...)
 		})
 
 	return messageDialogs.ToMessagesDialogs(dialogCount), nil

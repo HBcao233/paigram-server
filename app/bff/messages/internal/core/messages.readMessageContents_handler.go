@@ -51,6 +51,9 @@ func (c *MessagesCore) MessagesReadMessageContents(in *mtproto.TLMessagesReadMes
 		peer *mtproto.PeerUtil
 	)
 	if messages.Datas[0].PeerType == mtproto.PEER_CHAT {
+		if err = c.ensureChatNotMigrated(messages.Datas[0].PeerId); err != nil {
+			return nil, err
+		}
 		peer = mtproto.MakeChatPeerUtil(messages.Datas[0].Message.GetPeerId().GetChatId())
 	} else {
 		if messages.Datas[0].SenderUserId == c.MD.UserId {

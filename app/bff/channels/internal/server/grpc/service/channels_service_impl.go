@@ -24,6 +24,84 @@ import (
 	"github.com/teamgram/teamgram-server/app/bff/channels/internal/core"
 )
 
+func (s *Service) ChannelsGetMessages(ctx context.Context, request *mtproto.TLChannelsGetMessages) (*mtproto.Messages_Messages, error) {
+	c := core.New(ctx, s.svcCtx)
+	c.Logger.Debugf("channels.getMessages - metadata: {%s}, request: {%s}", c.MD, request)
+
+	r, err := c.ChannelsGetMessages(request)
+	if err != nil {
+		return nil, err
+	}
+
+	c.Logger.Debugf("channels.getMessages - reply: {%s}", r)
+	return r, nil
+}
+
+func (s *Service) ChannelsDeleteMessages(ctx context.Context, request *mtproto.TLChannelsDeleteMessages) (*mtproto.Messages_AffectedMessages, error) {
+	c := core.New(ctx, s.svcCtx)
+	c.Logger.Debugf("channels.deleteMessages - metadata: {%s}, request: {%s}", c.MD, request)
+
+	r, err := c.ChannelsDeleteMessages(request)
+	if err != nil {
+		return nil, err
+	}
+
+	c.Logger.Debugf("channels.deleteMessages - reply: {%s}", r)
+	return r, nil
+}
+
+func (s *Service) ChannelsReadHistory(ctx context.Context, request *mtproto.TLChannelsReadHistory) (*mtproto.Bool, error) {
+	c := core.New(ctx, s.svcCtx)
+	c.Logger.Debugf("channels.readHistory - metadata: {%s}, request: {%s}", c.MD, request)
+
+	r, err := c.ChannelsReadHistory(request)
+	if err != nil {
+		return nil, err
+	}
+
+	c.Logger.Debugf("channels.readHistory - reply: {%s}", r)
+	return r, nil
+}
+
+func (s *Service) ChannelsReadMessageContents(ctx context.Context, request *mtproto.TLChannelsReadMessageContents) (*mtproto.Bool, error) {
+	c := core.New(ctx, s.svcCtx)
+	c.Logger.Debugf("channels.readMessageContents - metadata: {%s}, request: {%s}", c.MD, request)
+
+	r, err := c.ChannelsReadMessageContents(request)
+	if err != nil {
+		return nil, err
+	}
+
+	c.Logger.Debugf("channels.readMessageContents - reply: {%s}", r)
+	return r, nil
+}
+
+func (s *Service) ChannelsDeleteHistory9BAA9647(ctx context.Context, request *mtproto.TLChannelsDeleteHistory9BAA9647) (*mtproto.Updates, error) {
+	c := core.New(ctx, s.svcCtx)
+	c.Logger.Debugf("channels.deleteHistory - metadata: {%s}, request: {%s}", c.MD, request)
+
+	r, err := c.ChannelsDeleteHistory9BAA9647(request)
+	if err != nil {
+		return nil, err
+	}
+
+	c.Logger.Debugf("channels.deleteHistory - reply: {%s}", r)
+	return r, nil
+}
+
+func (s *Service) ChannelsDeleteHistoryAF369D42(ctx context.Context, request *mtproto.TLChannelsDeleteHistoryAF369D42) (*mtproto.Bool, error) {
+	c := core.New(ctx, s.svcCtx)
+	c.Logger.Debugf("channels.deleteHistory - metadata: {%s}, request: {%s}", c.MD, request)
+
+	r, err := c.ChannelsDeleteHistoryAF369D42(request)
+	if err != nil {
+		return nil, err
+	}
+
+	c.Logger.Debugf("channels.deleteHistory - reply: {%s}", r)
+	return r, nil
+}
+
 func (s *Service) ChannelsGetFullChannel(ctx context.Context, request *mtproto.TLChannelsGetFullChannel) (*mtproto.Messages_ChatFull, error) {
 	c := core.New(ctx, s.svcCtx)
 	c.Logger.Debugf("channels.getFullChannel - metadata: {%s}, request: {%s}", c.MD, request)

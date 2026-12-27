@@ -99,6 +99,7 @@ func (c *MsgCore) MsgUnpinAllMessages(in *msg.TLMsgUnpinAllMessages) (*mtproto.M
 		})
 
 	case mtproto.PEER_CHANNEL:
+		return c.unpinAllChannelMessages(in)
 	default:
 		err := mtproto.ErrPeerIdInvalid
 		c.Logger.Errorf("msg.updatePinnedMessage - error: %v", err)

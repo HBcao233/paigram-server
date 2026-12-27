@@ -16,10 +16,12 @@ import (
 	"github.com/teamgram/marmota/pkg/stores/sqlc"
 	inbox_client "github.com/teamgram/teamgram-server/app/messenger/msg/inbox/client"
 	sync_client "github.com/teamgram/teamgram-server/app/messenger/sync/client"
+	channel_client "github.com/teamgram/teamgram-server/app/service/biz/channel/client"
 	chat_client "github.com/teamgram/teamgram-server/app/service/biz/chat/client"
 	dialog_client "github.com/teamgram/teamgram-server/app/service/biz/dialog/client"
 	user_client "github.com/teamgram/teamgram-server/app/service/biz/user/client"
 	idgen_client "github.com/teamgram/teamgram-server/app/service/idgen/client"
+	"github.com/teamgram/teamgram-server/pkg/channelmsg"
 	"github.com/teamgram/teamgram-server/pkg/deduplication"
 
 	"github.com/zeromicro/go-zero/core/stores/redis"
@@ -31,6 +33,8 @@ type Dao struct {
 	idgen_client.IDGenClient2
 	user_client.UserClient
 	chat_client.ChatClient
+	channel_client.ChannelClient
+	ChannelStore *channelmsg.Store
 	inbox_client.InboxClient
 	SyncClient    sync_client.SyncClient
 	BotSyncClient sync_client.SyncClient

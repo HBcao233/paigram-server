@@ -200,6 +200,45 @@ func mapMigrationUserMessageID(bundle *chatMigrationBundle, userId int64, oldId 
 	return 0
 }
 
+func migrationAvailableMinId(hiddenPrehistory bool, migratedFromMaxId int32) int32 {
+	if !hiddenPrehistory || migratedFromMaxId <= 0 {
+		return 0
+	}
+	return migratedFromMaxId
+}
+
+func rewriteMigrationMessagePeer(raw string, chatId, channelId int64) string {
+	if raw == "" || channelId <= 0 {
+		return raw
+	}
+
+	var msg mtproto.Message
+	if err := jsonx.UnmarshalFromString(raw, &msg); err != nil {
+		return raw
+	}
+
+	// 迁移后的消息属于新的超级群，而不是旧的普通群。
+	msg.PeerId = mtproto.MakePeerChannel(channelId)
+	if msg.ReplyTo != nil && msg.ReplyTo.ReplyToPeerId != nil {
+		peer := mtproto.FromPeer(msg.ReplyTo.ReplyToPeerId)
+		if peer.PeerType == mtproto.PEER_CHAT && (chatId == 0 || peer.PeerId == chatId) {
+			msg.ReplyTo.ReplyToPeerId = mtproto.MakePeerChannel(channelId)
+		}
+	}
+	if msg.SavedPeerId != nil {
+		peer := mtproto.FromPeer(msg.SavedPeerId)
+		if peer.PeerType == mtproto.PEER_CHAT && (chatId == 0 || peer.PeerId == chatId) {
+			msg.SavedPeerId = mtproto.MakePeerChannel(channelId)
+		}
+	}
+
+	data, err := jsonx.MarshalToString(&msg)
+	if err != nil {
+		return raw
+	}
+	return data
+}
+
 func rewriteMigrationMessageData(raw string, newId int32, sourceUserId int64, bundle *chatMigrationBundle) string {
 	if raw == "" {
 		return raw
@@ -311,11 +350,23 @@ func (c *ChannelCore) migrateChannelDataTx(
 	tx *sqlx.Tx,
 	chatId, channelId, creatorId int64,
 	now int64,
-	bundle *chatMigrationBundle) error {
+	bundle *chatMigrationBundle,
+	hiddenPrehistory bool,
+	migratedFromMaxId int32) error {
 	if bundle == nil {
 		bundle = &chatMigrationBundle{
 			userMessageIdMap: make(map[int64]map[int32]int32),
 			userSortedOldIds: make(map[int64][]int32),
+		}
+	}
+
+	availableMinId := migrationAvailableMinId(hiddenPrehistory, migratedFromMaxId)
+	if _, err := c.svcCtx.Dao.ChannelsDAO.UpdateMigrationFieldsTx(tx, migratedFromMaxId, availableMinId, channelId); err != nil {
+		return err
+	}
+	if hiddenPrehistory && availableMinId > 0 {
+		if _, err := c.svcCtx.Dao.ChannelParticipantsDAO.UpdateAvailableMinIdByChannelTx(tx, availableMinId, channelId); err != nil {
+			return err
 		}
 	}
 
@@ -349,6 +400,7 @@ func (c *ChannelCore) migrateChannelDataTx(
 	for _, msg := range bundle.messages {
 		do := msg.do
 		do.ChannelId = channelId
+		do.MessageData = rewriteMigrationMessagePeer(do.MessageData, chatId, channelId)
 		if err = c.svcCtx.Dao.ChannelMessagesDAO.InsertIgnoreTx(tx, &do); err != nil {
 			return err
 		}
@@ -385,9 +437,11 @@ func (c *ChannelCore) migrateChannelDataTx(
 func (c *ChannelCore) migrateExistingChannelData(
 	chatId, channelId, creatorId int64,
 	now int64,
-	bundle *chatMigrationBundle) error {
+	bundle *chatMigrationBundle,
+	hiddenPrehistory bool,
+	migratedFromMaxId int32) error {
 	keys := c.migrationCacheKeys(chatId, channelId, bundle)
 	return c.execTx(keys, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
-		result.Err = c.migrateChannelDataTx(tx, chatId, channelId, creatorId, now, bundle)
+		result.Err = c.migrateChannelDataTx(tx, chatId, channelId, creatorId, now, bundle, hiddenPrehistory, migratedFromMaxId)
 	})
 }

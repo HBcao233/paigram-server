@@ -87,6 +87,12 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 		return nil, err
 	}
 
+	migratedFromMaxId := bundle.maxMessageId
+	if migratedFromMaxId == 0 {
+		migratedFromMaxId = in.MigratedFromMaxId
+	}
+	availableMinId := migrationAvailableMinId(in.HiddenPrehistory, migratedFromMaxId)
+
 	if existed, err := c.svcCtx.Dao.ChannelsDAO.SelectByMigratedFromChatId(c.ctx, chatId); err != nil {
 		c.Logger.Errorf("channel.migrateFromChat - error: %v", err)
 		return nil, err
@@ -94,7 +100,7 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 		if existed.CreatorUserId != creatorId {
 			return nil, mtproto.ErrChatAdminRequired
 		}
-		if err = c.migrateExistingChannelData(chatId, existed.Id, creatorId, now, bundle); err != nil {
+		if err = c.migrateExistingChannelData(chatId, existed.Id, creatorId, now, bundle, existed.HiddenPrehistory, migratedFromMaxId); err != nil {
 			return nil, err
 		}
 		m, err := c.loadMutableChannel(existed.Id)
@@ -142,7 +148,8 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 		HiddenPrehistory:    in.HiddenPrehistory,
 		DefaultBannedRights: rights,
 		MigratedFromChatId:  chatId,
-		MigratedFromMaxId:   in.MigratedFromMaxId,
+		MigratedFromMaxId:   migratedFromMaxId,
+		AvailableMinId:      availableMinId,
 		TtlPeriod:           ttlPeriod,
 		Noforwards:          noforwards,
 		Version:             1,
@@ -189,6 +196,7 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 			ParticipantType: participantType,
 			AdminRights:     adminRights,
 			JoinedAt:        joinedAt,
+			AvailableMinId:  availableMinId,
 			InviterUserId:   p.InviterUserId,
 			IsBot:           p.IsBot,
 			Rank:            p.Rank,
@@ -198,7 +206,9 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 	}
 	if _, ok := seen[creatorId]; !ok {
 		seen[creatorId] = struct{}{}
-		participantDOList = append(participantDOList, c.makeParticipantDO(0, creatorId, mtproto.ChatMemberCreator, 0, false, defaultAdminRightsValue(), now))
+		creatorParticipant := c.makeParticipantDO(0, creatorId, mtproto.ChatMemberCreator, 0, false, defaultAdminRightsValue(), now)
+		creatorParticipant.AvailableMinId = availableMinId
+		participantDOList = append(participantDOList, creatorParticipant)
 	}
 	channelDO.ParticipantCount = int32(len(participantDOList))
 
@@ -244,7 +254,7 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 			result.Err = err2
 			return
 		}
-		result.Err = c.migrateChannelDataTx(tx, chatId, channelDO.Id, creatorId, now, bundle)
+		result.Err = c.migrateChannelDataTx(tx, chatId, channelDO.Id, creatorId, now, bundle, in.HiddenPrehistory, migratedFromMaxId)
 	})
 	if err != nil {
 		c.Logger.Errorf("channel.migrateFromChat - error: %v", err)
@@ -253,7 +263,7 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 	channelId := channelDO.Id
 	if existingId != 0 {
 		channelId = existingId
-		if err = c.migrateExistingChannelData(chatId, channelId, creatorId, now, bundle); err != nil {
+		if err = c.migrateExistingChannelData(chatId, channelId, creatorId, now, bundle, in.HiddenPrehistory, migratedFromMaxId); err != nil {
 			return nil, err
 		}
 	} else {

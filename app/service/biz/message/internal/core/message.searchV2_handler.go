@@ -75,18 +75,31 @@ func (c *MessageCore) MessageSearchV2(in *message.TLMessageSearchV2) (*mtproto.M
 		offset = math.MaxInt32
 	}
 
-	dialogId := mtproto.MakeDialogId(in.UserId, in.PeerType, in.PeerId)
-	c.svcCtx.Dao.MessagesDAO.SelectBackwardBySendUserIdOffsetIdLimitWithCB(
-		c.ctx,
-		in.UserId,
-		dialogId.A,
-		dialogId.B,
-		in.FromId,
-		offset,
-		in.Limit,
-		func(sz, i int, v *dataobject.MessagesDO) {
-			boxList = append(boxList, c.svcCtx.Dao.MakeMessageBox(c.ctx, in.UserId, v))
-		})
+	var count int32
+	if in.PeerType == mtproto.PEER_CHANNEL {
+		minId := c.channelMinId(in.UserId, in.PeerId, in.MinId)
+		rows, err := c.svcCtx.Dao.ChannelStore.SearchBySender(c.ctx, in.PeerId, minId, offset, in.FromId, in.Limit)
+		if err != nil {
+			c.Logger.Errorf("message.searchV2 - error: %v", err)
+			return nil, err
+		}
+		boxList = c.makeChannelMessageBoxList(in.UserId, rows)
+		count, _ = c.svcCtx.Dao.ChannelStore.CountBySender(c.ctx, in.PeerId, minId, in.FromId)
+	} else {
+		dialogId := mtproto.MakeDialogId(in.UserId, in.PeerType, in.PeerId)
+		c.svcCtx.Dao.MessagesDAO.SelectBackwardBySendUserIdOffsetIdLimitWithCB(
+			c.ctx,
+			in.UserId,
+			dialogId.A,
+			dialogId.B,
+			in.FromId,
+			offset,
+			in.Limit,
+			func(sz, i int, v *dataobject.MessagesDO) {
+				boxList = append(boxList, c.svcCtx.Dao.MakeMessageBox(c.ctx, in.UserId, v))
+			})
+		count = int32(c.calcSize(in.UserId, in.FromId, dialogId))
+	}
 
 	if boxList == nil {
 		boxList = []*mtproto.MessageBox{}
@@ -94,7 +107,7 @@ func (c *MessageCore) MessageSearchV2(in *message.TLMessageSearchV2) (*mtproto.M
 
 	return mtproto.MakeTLMessageBoxListSlice(&mtproto.MessageBoxList{
 		BoxList: boxList,
-		Count:   int32(c.calcSize(in.UserId, in.FromId, dialogId)),
+		Count:   count,
 	}).To_MessageBoxList(), nil
 }
 

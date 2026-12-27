@@ -152,6 +152,12 @@ func (c *MsgCore) MsgUpdatePinnedMessage(in *msg.TLMsgUpdatePinnedMessage) (*mtp
 		}
 
 	case mtproto.PEER_CHANNEL:
+		updates, err := c.updateChannelPinnedMessage(in)
+		if err != nil {
+			c.Logger.Errorf("msg.updatePinnedMessage - channel error: %v", err)
+			return nil, err
+		}
+		rUpdates = updates
 	default:
 		err := mtproto.ErrPeerIdInvalid
 		c.Logger.Errorf("msg.updatePinnedMessage - error: %v", err)

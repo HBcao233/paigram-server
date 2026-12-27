@@ -140,6 +140,15 @@ func (dao *ChannelsDAO) UpdatePhotoIdTx(tx *sqlx.Tx, photoId int64, date int64, 
 	return r.RowsAffected()
 }
 
+func (dao *ChannelsDAO) UpdateMigrationFieldsTx(tx *sqlx.Tx, migratedFromMaxId, availableMinId int32, id int64) (rowsAffected int64, err error) {
+	query := "update channels set migrated_from_max_id = ?, available_min_id = ? where id = ?"
+	r, err := tx.Exec(query, migratedFromMaxId, availableMinId, id)
+	if err != nil {
+		return 0, err
+	}
+	return r.RowsAffected()
+}
+
 func (dao *ChannelsDAO) UpdateHiddenPrehistoryTx(tx *sqlx.Tx, hidden bool, date int64, id int64) (rowsAffected int64, err error) {
 	query := "update channels set hidden_prehistory = ?, version = version + 1, date = ? where id = ?"
 	r, err := tx.Exec(query, hidden, date, id)

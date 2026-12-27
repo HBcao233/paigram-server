@@ -47,11 +47,13 @@ func (c *MessagesCore) MessagesSendMultiMedia(in *mtproto.TLMessagesSendMultiMed
 		//	hasBot = s.UserFacade.IsBot(ctx, peer.PeerId)
 		//}
 	case mtproto.PEER_CHAT:
+		if err = c.ensureChatNotMigrated(peer.PeerId); err != nil {
+			return nil, err
+		}
 	case mtproto.PEER_CHANNEL:
-		//channel, _ := s.ChannelFacade.GetMutableChannel(ctx, peer.PeerId, md.UserId)
-		//if channel != nil && channel.Channel.LinkedChatId > 0 {
-		//	linkChatId = channel.Channel.LinkedChatId
-		//}
+		if _, err = c.loadParticipantChannel(peer.PeerId); err != nil {
+			return nil, err
+		}
 	default:
 		c.Logger.Errorf("invalid peer: %v", in.Peer)
 		err = mtproto.ErrPeerIdInvalid
