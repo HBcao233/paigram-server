@@ -85,3 +85,26 @@ func TestChannelMessagePermissions(t *testing.T) {
 		t.Fatalf("admin with edit_messages should be allowed to edit: %v", err)
 	}
 }
+
+func TestChannelMessageMentionsUser(t *testing.T) {
+	msg := mtproto.MakeTLMessage(&mtproto.Message{
+		Message: "hi",
+		Entities: []*mtproto.MessageEntity{
+			mtproto.MakeTLMessageEntityMentionName(&mtproto.MessageEntity{
+				Offset:       0,
+				Length:       2,
+				UserId_INT64: 7,
+			}).To_MessageEntity(),
+		},
+	}).To_Message()
+
+	if !channelMessageMentionsUser(msg, 7) {
+		t.Fatal("target user should be mentioned")
+	}
+	if channelMessageMentionsUser(msg, 8) {
+		t.Fatal("other user should not be mentioned")
+	}
+	if channelMessageMentionsUser(nil, 7) {
+		t.Fatal("nil message should not mention anyone")
+	}
+}

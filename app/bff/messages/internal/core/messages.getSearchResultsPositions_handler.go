@@ -25,8 +25,32 @@ import (
 // MessagesGetSearchResultsPositions
 // messages.getSearchResultsPositions#6e9583a3 peer:InputPeer filter:MessagesFilter offset_id:int limit:int = messages.SearchResultsPositions;
 func (c *MessagesCore) MessagesGetSearchResultsPositions(in *mtproto.TLMessagesGetSearchResultsPositions) (*mtproto.Messages_SearchResultsPositions, error) {
-	// TODO: not impl
-
+	peer := mtproto.FromInputPeer2(c.MD.UserId, in.GetPeer())
+	if peer.IsChannel() {
+		if _, err := c.loadParticipantChannel(peer.PeerId); err != nil {
+			return nil, err
+		}
+		limit := in.GetLimit()
+		if limit <= 0 || limit > 100 {
+			limit = 100
+		}
+		boxes := c.getChannelSearchBoxes(peer.PeerId, in.GetFilter(), in.GetOffsetId(), limit)
+		positions := make([]*mtproto.SearchResultsPosition, 0, len(boxes))
+		for i, box := range boxes {
+			if box == nil || box.Message == nil {
+				continue
+			}
+			positions = append(positions, &mtproto.SearchResultsPosition{
+				MsgId:  box.MessageId,
+				Date:   box.Message.GetDate(),
+				Offset: int32(i),
+			})
+		}
+		return mtproto.MakeTLMessagesSearchResultsPositions(&mtproto.Messages_SearchResultsPositions{
+			Count:     int32(len(positions)),
+			Positions: positions,
+		}).To_Messages_SearchResultsPositions(), nil
+	}
 	return mtproto.MakeTLMessagesSearchResultsPositions(&mtproto.Messages_SearchResultsPositions{
 		Count:     0,
 		Positions: []*mtproto.SearchResultsPosition{},

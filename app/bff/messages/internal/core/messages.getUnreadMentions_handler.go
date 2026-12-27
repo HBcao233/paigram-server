@@ -22,6 +22,7 @@ import (
 	"github.com/teamgram/proto/mtproto"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
 	chatpb "github.com/teamgram/teamgram-server/app/service/biz/chat/chat"
+	"github.com/teamgram/teamgram-server/app/service/biz/dialog/dialog"
 	messagepb "github.com/teamgram/teamgram-server/app/service/biz/message/message"
 	userpb "github.com/teamgram/teamgram-server/app/service/biz/user/user"
 )
@@ -34,9 +35,10 @@ func (c *MessagesCore) MessagesGetUnreadMentions(in *mtproto.TLMessagesGetUnread
 		err  error
 		peer = mtproto.FromInputPeer2(c.MD.UserId, in.GetPeer())
 		chat      *mtproto.MutableChat
-		channel   *channelpb.MutableChannel
-		isChannel bool
-		minId   = in.MinId
+		channel             *channelpb.MutableChannel
+		isChannel           bool
+		channelMentionCount int32 = -1
+		minId               = in.MinId
 		limit   = in.Limit
 		rValues *mtproto.Messages_Messages
 	)
@@ -88,6 +90,18 @@ func (c *MessagesCore) MessagesGetUnreadMentions(in *mtproto.TLMessagesGetUnread
 			Count:    0,
 			Pts:      channel.Pts(),
 		}).To_Messages_Messages()
+		dlg, _ := c.svcCtx.Dao.DialogClient.DialogGetDialogById(c.ctx, &dialog.TLDialogGetDialogById{
+			UserId:   c.MD.UserId,
+			PeerType: mtproto.PEER_CHANNEL,
+			PeerId:   peer.PeerId,
+		})
+		if dlg != nil && dlg.Dialog != nil {
+			channelMentionCount = dlg.Dialog.GetUnreadMentionsCount()
+		}
+		if channelMentionCount == 0 {
+			rValues.Chats = append(rValues.Chats, channel.ToUnsafeChannel(c.MD.UserId))
+			return rValues, nil
+		}
 	default:
 		err = mtproto.ErrPeerIdInvalid
 		c.Logger.Errorf("messages.getHistory - error: %v", err)
@@ -109,7 +123,11 @@ func (c *MessagesCore) MessagesGetUnreadMentions(in *mtproto.TLMessagesGetUnread
 		})
 
 	if isChannel {
-		rValues.Count = boxList.Length()
+		if channelMentionCount > 0 {
+			rValues.Count = channelMentionCount
+		} else {
+			rValues.Count = boxList.Length()
+		}
 	}
 
 	boxList.Visit(c.MD.UserId,

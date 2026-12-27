@@ -26,6 +26,10 @@ func (d *Dao) invalidateChannelCache(ctx context.Context, channelId int64) {
 	_ = d.CachedConn.DelCache(ctx, d.channelCacheKey(channelId))
 }
 
+func (d *Dao) invalidateChannelParticipantCache(ctx context.Context, channelId, userId int64) {
+	_ = d.CachedConn.DelCache(ctx, fmt.Sprintf("channel_participant.1#%d_%d", channelId, userId))
+}
+
 func (d *Dao) SendChannelMessageV2(ctx context.Context, fromId, channelId int64, outBox *msg.OutboxMessage) (*ChannelMessageResult, error) {
 	message := proto.Clone(outBox.GetMessage()).(*mtproto.Message)
 	message = channelmsg.NormalizeMessage(message, channelId, fromId)
@@ -205,37 +209,40 @@ func (d *Dao) ClearChannelHistoryForUserV2(ctx context.Context, userId, channelI
 			return 0, err
 		}
 	}
-	var pts int32
 	tR := sqlx.TxWrapper(ctx, d.DB, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
-		var err error
-		pts, err = d.ChannelStore.IncrementPtsTx(tx, channelId)
-		if err != nil {
-			result.Err = err
-			return
-		}
 		_, result.Err = d.ChannelStore.SetParticipantAvailableMinIDTx(tx, channelId, userId, maxId)
 	})
 	if tR.Err != nil {
 		return 0, tR.Err
 	}
 	d.invalidateChannelCache(ctx, channelId)
+	d.invalidateChannelParticipantCache(ctx, channelId, userId)
+	pts, _ := d.ChannelStore.SelectPts(ctx, channelId)
 	return pts, nil
 }
 
-func (d *Dao) DeleteChannelHistoryForEveryoneV2(ctx context.Context, channelId int64, maxId int32) (int32, error) {
+func (d *Dao) DeleteChannelHistoryForEveryoneV2(ctx context.Context, channelId int64, maxId int32) ([]int32, int32, error) {
+	ids, err := d.ChannelStore.SelectActiveIDsUpTo(ctx, channelId, maxId)
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(ids) == 0 {
+		pts, _ := d.ChannelStore.SelectPts(ctx, channelId)
+		return ids, pts, nil
+	}
 	var pts int32
 	tR := sqlx.TxWrapper(ctx, d.DB, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
-		var err error
-		pts, err = d.ChannelStore.IncrementPtsTx(tx, channelId)
-		if err != nil {
-			result.Err = err
+		var err2 error
+		pts, err2 = d.ChannelStore.IncrementPtsTx(tx, channelId)
+		if err2 != nil {
+			result.Err = err2
 			return
 		}
 		_, result.Err = d.ChannelStore.SoftDeleteAllTx(tx, channelId, maxId)
 	})
 	if tR.Err != nil {
-		return 0, tR.Err
+		return nil, 0, tR.Err
 	}
 	d.invalidateChannelCache(ctx, channelId)
-	return pts, nil
+	return ids, pts, nil
 }

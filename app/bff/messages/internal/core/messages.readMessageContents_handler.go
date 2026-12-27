@@ -39,11 +39,52 @@ func (c *MessagesCore) MessagesReadMessageContents(in *mtproto.TLMessagesReadMes
 		c.Logger.Errorf("messages.readMessageContents - error: %v", err)
 		return nil, err
 	} else if messages.Length() == 0 {
-		c.Logger.Errorf("messages.readMessageContents - error: missing messages")
-		return mtproto.MakeTLMessagesAffectedMessages(&mtproto.Messages_AffectedMessages{
-			Pts:      c.svcCtx.Dao.IDGenClient2.CurrentPtsId(c.ctx, c.MD.UserId),
-			PtsCount: 0,
-		}).To_Messages_AffectedMessages(), nil
+		channelGroups := c.resolveChannelMessageBoxes(in.Id)
+		if len(channelGroups) == 0 {
+			c.Logger.Errorf("messages.readMessageContents - error: missing messages")
+			return mtproto.MakeTLMessagesAffectedMessages(&mtproto.Messages_AffectedMessages{
+				Pts:      c.svcCtx.Dao.IDGenClient2.CurrentPtsId(c.ctx, c.MD.UserId),
+				PtsCount: 0,
+			}).To_Messages_AffectedMessages(), nil
+		}
+
+		var lastAffected *mtproto.Messages_AffectedMessages
+		for channelId, boxes := range channelGroups {
+			contents := make([]*msgpb.ContentMessage, 0, len(boxes))
+			ids := make([]int32, 0, len(boxes))
+			for _, box := range boxes {
+				contents = append(contents, &msgpb.ContentMessage{
+					Id:         box.MessageId,
+					SendUserId: box.SenderUserId,
+					Mentioned:  box.GetMessage().GetMentioned(),
+					MediaUnread: box.GetMessage().GetMediaUnread(),
+					Reaction:   box.GetMessage().GetReactions() != nil,
+				})
+				ids = append(ids, box.MessageId)
+			}
+			affected, err2 := c.svcCtx.Dao.MsgClient.MsgReadMessageContents(c.ctx, &msgpb.TLMsgReadMessageContents{
+				UserId:    c.MD.UserId,
+				AuthKeyId: c.MD.PermAuthKeyId,
+				PeerType:  mtproto.PEER_CHANNEL,
+				PeerId:    channelId,
+				Id:        contents,
+			})
+			if err2 != nil {
+				c.Logger.Errorf("messages.readMessageContents - channel %d error: %v", channelId, err2)
+				return nil, err2
+			}
+			lastAffected = affected
+			_, _ = c.svcCtx.Dao.SyncClient.SyncUpdatesNotMe(c.ctx, &sync.TLSyncUpdatesNotMe{
+				UserId:        c.MD.UserId,
+				PermAuthKeyId: c.MD.PermAuthKeyId,
+				Updates: mtproto.MakeUpdatesByUpdates(mtproto.MakeTLUpdateReadMessagesContents(&mtproto.Update{
+					Messages:  ids,
+					Pts_INT32: affected.Pts,
+					PtsCount:  affected.PtsCount,
+				}).To_Update()),
+			})
+		}
+		return lastAffected, nil
 	}
 
 	// TODO(@benqi): check peer??

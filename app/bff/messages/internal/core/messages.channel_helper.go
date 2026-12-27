@@ -3,6 +3,7 @@ package core
 import (
 	"github.com/teamgram/proto/mtproto"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
+	"github.com/teamgram/teamgram-server/app/service/biz/dialog/dialog"
 	"github.com/teamgram/teamgram-server/app/service/biz/message/message"
 )
 
@@ -71,6 +72,138 @@ func (c *MessagesCore) getChannelMessageBoxesByIds(channelId int64, ids []int32)
 		boxes = append(boxes, box)
 	}
 	return boxes, nil
+}
+
+func (c *MessagesCore) getUserChannelIDs() []int64 {
+	res, err := c.svcCtx.Dao.DialogClient.DialogGetDialogs(c.ctx, &dialog.TLDialogGetDialogs{
+		UserId: c.MD.UserId,
+	})
+	if err != nil || res == nil {
+		return nil
+	}
+	ids := make([]int64, 0)
+	seen := make(map[int64]struct{})
+	for _, ex := range res.Datas {
+		if ex == nil || ex.GetDialog() == nil {
+			continue
+		}
+		peer := mtproto.FromPeer(ex.GetDialog().GetPeer())
+		if !peer.IsChannel() || peer.PeerId <= 0 {
+			continue
+		}
+		if _, ok := seen[peer.PeerId]; ok {
+			continue
+		}
+		seen[peer.PeerId] = struct{}{}
+		ids = append(ids, peer.PeerId)
+	}
+	return ids
+}
+
+func (c *MessagesCore) resolveChannelMessageBoxes(ids []int32) map[int64][]*mtproto.MessageBox {
+	if len(ids) == 0 {
+		return nil
+	}
+	remaining := make(map[int32]struct{}, len(ids))
+	for _, id := range ids {
+		if id > 0 {
+			remaining[id] = struct{}{}
+		}
+	}
+	if len(remaining) == 0 {
+		return nil
+	}
+	res := make(map[int64][]*mtproto.MessageBox)
+	for _, channelId := range c.getUserChannelIDs() {
+		for id := range remaining {
+			box, err := c.getChannelMessageBoxById(channelId, id)
+			if err != nil || box == nil {
+				continue
+			}
+			res[channelId] = append(res[channelId], box)
+			delete(remaining, id)
+		}
+		if len(remaining) == 0 {
+			break
+		}
+	}
+	return res
+}
+
+func (c *MessagesCore) getChannelMessagesByIDs(ids []int32) []*mtproto.MessageBox {
+	groups := c.resolveChannelMessageBoxes(ids)
+	if len(groups) == 0 {
+		return nil
+	}
+	boxes := make([]*mtproto.MessageBox, 0, len(ids))
+	for _, list := range groups {
+		boxes = append(boxes, list...)
+	}
+	return boxes
+}
+
+func (c *MessagesCore) getChannelSearchBoxes(channelId int64, filter *mtproto.MessagesFilter, offsetId, limit int32) []*mtproto.MessageBox {
+	if limit <= 0 || limit > 100 {
+		limit = 100
+	}
+	filterType := mtproto.FromMessagesFilter(filter)
+	if filterType == mtproto.FilterPinned {
+		res, err := c.svcCtx.Dao.MessageClient.MessageSearchByPinned(c.ctx, &message.TLMessageSearchByPinned{
+			UserId:   c.MD.UserId,
+			PeerType: mtproto.PEER_CHANNEL,
+			PeerId:   channelId,
+		})
+		if err == nil && res != nil {
+			return res.BoxList
+		}
+		return nil
+	}
+	var mediaType int32
+	switch filterType {
+	case mtproto.FilterPhotos:
+		mediaType = mtproto.MEDIA_PHOTOS_ONLY
+	case mtproto.FilterVideo:
+		mediaType = mtproto.MEDIA_VIDEOS_ONLY
+	case mtproto.FilterPhotoVideo:
+		mediaType = mtproto.MEDIA_PHOTOVIDEO
+	case mtproto.FilterDocument:
+		mediaType = mtproto.MEDIA_FILE
+	case mtproto.FilterUrl:
+		mediaType = mtproto.MEDIA_URL
+	case mtproto.FilterGif:
+		mediaType = mtproto.MEDIA_GIF
+	case mtproto.FilterMusic:
+		mediaType = mtproto.MEDIA_MUSIC
+	case mtproto.FilterRoundVoice:
+		mediaType = mtproto.MEDIA_AUDIO
+	case mtproto.FilterChatPhotos:
+		mediaType = mtproto.MEDIA_CHAT_PHOTO
+	}
+	if mediaType != 0 {
+		res, err := c.svcCtx.Dao.MessageClient.MessageSearchByMediaType(c.ctx, &message.TLMessageSearchByMediaType{
+			UserId:    c.MD.UserId,
+			PeerType:  mtproto.PEER_CHANNEL,
+			PeerId:    channelId,
+			MediaType: mediaType,
+			Offset:    offsetId,
+			Limit:     limit,
+		})
+		if err == nil && res != nil {
+			return res.BoxList
+		}
+		return nil
+	}
+	res, err := c.svcCtx.Dao.MessageClient.MessageGetHistoryMessages(c.ctx, &message.TLMessageGetHistoryMessages{
+		UserId:   c.MD.UserId,
+		PeerType: mtproto.PEER_CHANNEL,
+		PeerId:   channelId,
+		OffsetId: offsetId,
+		Limit:    limit,
+	})
+	if err == nil && res != nil {
+		return res.GetDatas()
+	}
+	return nil
 }
 
 func (c *MessagesCore) getChannelChatsByIds(ids ...int64) []*mtproto.Chat {

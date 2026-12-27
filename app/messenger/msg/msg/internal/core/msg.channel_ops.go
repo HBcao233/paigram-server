@@ -85,15 +85,16 @@ func (c *MsgCore) sendChannelOutgoingMessageList(fromUserId, fromAuthKeyId, chan
 			last := results[len(results)-1]
 			topMessage := last.Message.Id
 			date2 := int64(last.Message.Date)
-			mentioned := false
-			for _, res := range results {
-				if channelmsgHasMention(res.Message) {
-					mentioned = true
-				}
-			}
 
 			ids := c.channelRecipientIDs(m)
 			for _, userId := range ids {
+				mentioned := false
+				for _, res := range results {
+					if channelMessageMentionsUser(res.Message, userId) {
+						mentioned = true
+						break
+					}
+				}
 				markRead := userId == fromUserId
 				c.updateChannelDialog(userId, channelId, topMessage, date2, int32(len(results)), mentioned, markRead)
 			}
@@ -164,14 +165,16 @@ type channelMessageResultWrapper struct {
 	Random  int64
 }
 
-func channelmsgHasMention(message *mtproto.Message) bool {
-	if message == nil {
+func channelMessageMentionsUser(message *mtproto.Message, userId int64) bool {
+	if message == nil || userId <= 0 {
 		return false
 	}
 	for _, entity := range message.GetEntities() {
 		switch entity.GetPredicateName() {
 		case "messageEntityMention", "messageEntityMentionName":
-			return true
+			if entity.UserId_INT64 != 0 && entity.UserId_INT64 == userId {
+				return true
+			}
 		}
 	}
 	return false
@@ -460,19 +463,36 @@ func (c *MsgCore) readChannelHistory(in *msg.TLMsgReadHistoryV2) (*mtproto.Messa
 			PtsCount: 0,
 		}).To_Messages_AffectedMessages(), nil
 	}
+
+	minId, _ := c.svcCtx.Dao.ChannelStore.SelectAvailableMinID(c.ctx, in.PeerId, in.UserId)
+	remainingUnread, _ := c.svcCtx.Dao.ChannelStore.CountUnreadAfter(c.ctx, in.PeerId, in.UserId, minId, maxId)
+	remainingMentions, _ := c.svcCtx.Dao.ChannelStore.CountMentionsAfter(c.ctx, in.PeerId, minId, maxId)
+	var reactions int32
+	if dlg != nil && dlg.Dialog != nil {
+		reactions = dlg.Dialog.GetUnreadReactionsCount()
+	}
+
 	_, _ = c.svcCtx.Dao.DialogClient.DialogInsertOrUpdateDialog(c.ctx, &dialog.TLDialogInsertOrUpdateDialog{
-		UserId:          in.UserId,
-		PeerType:        mtproto.PEER_CHANNEL,
-		PeerId:          in.PeerId,
-		ReadInboxMaxId:  wrapperspb.Int32(maxId),
-		UnreadCount:     wrapperspb.Int32(0),
-		UnreadMark:      false,
+		UserId:         in.UserId,
+		PeerType:       mtproto.PEER_CHANNEL,
+		PeerId:         in.PeerId,
+		ReadInboxMaxId: wrapperspb.Int32(maxId),
+		UnreadCount:    wrapperspb.Int32(remainingUnread),
+		UnreadMark:     false,
+	})
+	_, _ = c.svcCtx.Dao.DialogClient.DialogUpdateUnreadCount(c.ctx, &dialog.TLDialogUpdateUnreadCount{
+		UserId:               in.UserId,
+		PeerType:             mtproto.PEER_CHANNEL,
+		PeerId:               in.PeerId,
+		UnreadCount:          wrapperspb.Int32(remainingUnread),
+		UnreadMentionsCount:  wrapperspb.Int32(remainingMentions),
+		UnreadReactionsCount: wrapperspb.Int32(reactions),
 	})
 	pts, _ := c.svcCtx.Dao.ChannelStore.SelectPts(c.ctx, in.PeerId)
 	updateRead := mtproto.MakeTLUpdateReadChannelInbox(&mtproto.Update{
 		ChannelId:        in.PeerId,
 		MaxId:            maxId,
-		StillUnreadCount: 0,
+		StillUnreadCount: remainingUnread,
 		Pts_INT32:        pts,
 		PtsCount:         0,
 	}).To_Update()
@@ -501,19 +521,22 @@ func (c *MsgCore) deleteChannelHistory(in *msg.TLMsgDeleteHistory) (*mtproto.Mes
 			p.GetAdminRights().GetDeleteMessages()
 	}())
 	if forEveryone {
-		pts, err := c.svcCtx.Dao.DeleteChannelHistoryForEveryoneV2(c.ctx, in.PeerId, in.MaxId)
+		ids, pts, err := c.svcCtx.Dao.DeleteChannelHistoryForEveryoneV2(c.ctx, in.PeerId, in.MaxId)
 		if err != nil {
 			return nil, err
 		}
-		update := mtproto.MakeTLUpdateDeleteChannelMessages(&mtproto.Update{
-			ChannelId: in.PeerId,
-			Pts_INT32: pts,
-			PtsCount:  1,
-		}).To_Update()
-		c.pushChannelUpdate(m, in.UserId, in.AuthKeyId, update, c.channelUsers(in.UserId, mtproto.MakeTLMessageEmpty(&mtproto.Message{}).To_Message()))
+		if len(ids) > 0 {
+			update := mtproto.MakeTLUpdateDeleteChannelMessages(&mtproto.Update{
+				ChannelId: in.PeerId,
+				Messages:  ids,
+				Pts_INT32: pts,
+				PtsCount:  int32(len(ids)),
+			}).To_Update()
+			c.pushChannelUpdate(m, in.UserId, in.AuthKeyId, update, c.channelUsers(in.UserId, mtproto.MakeTLMessageEmpty(&mtproto.Message{}).To_Message()))
+		}
 		return mtproto.MakeTLMessagesAffectedHistory(&mtproto.Messages_AffectedHistory{
 			Pts:      pts,
-			PtsCount: 1,
+			PtsCount: int32(len(ids)),
 			Offset:   0,
 		}).To_Messages_AffectedHistory(), nil
 	}
@@ -529,9 +552,83 @@ func (c *MsgCore) deleteChannelHistory(in *msg.TLMsgDeleteHistory) (*mtproto.Mes
 	})
 	return mtproto.MakeTLMessagesAffectedHistory(&mtproto.Messages_AffectedHistory{
 		Pts:      pts,
-		PtsCount: 1,
+		PtsCount: 0,
 		Offset:   0,
 	}).To_Messages_AffectedHistory(), nil
+}
+
+func (c *MsgCore) readChannelMessageContents(in *msg.TLMsgReadMessageContents) (*mtproto.Messages_AffectedMessages, error) {
+	m, err := c.loadChannelAll(in.PeerId)
+	if err != nil {
+		return nil, err
+	}
+	if !m.IsParticipant(in.UserId) {
+		return nil, mtproto.ErrChannelPrivate
+	}
+
+	ids := make([]int32, 0, len(in.Id))
+	mentionedRead := false
+	for _, content := range in.Id {
+		if content == nil || content.Id <= 0 {
+			continue
+		}
+		ids = append(ids, content.Id)
+		if content.Mentioned {
+			mentionedRead = true
+		}
+	}
+	for _, id := range ids {
+		row, err2 := c.svcCtx.Dao.ChannelStore.SelectByID(c.ctx, in.PeerId, id)
+		if err2 != nil || row == nil {
+			continue
+		}
+		msgData := channelmsg.UnmarshalMessage(row.MessageData)
+		if msgData != nil && msgData.GetMediaUnread() {
+			msgData.MediaUnread = false
+			if data := channelmsg.MarshalMessage(msgData); data != "" {
+				_, _ = c.svcCtx.Dao.ChannelStore.UpdateMessageData(c.ctx, in.PeerId, id, data)
+			}
+		}
+	}
+
+	pts, _ := c.svcCtx.Dao.ChannelStore.SelectPts(c.ctx, in.PeerId)
+	if len(ids) == 0 {
+		return mtproto.MakeTLMessagesAffectedMessages(&mtproto.Messages_AffectedMessages{
+			Pts:      pts,
+			PtsCount: 0,
+		}).To_Messages_AffectedMessages(), nil
+	}
+
+	dlg, _ := c.svcCtx.Dao.DialogClient.DialogGetDialogById(c.ctx, &dialog.TLDialogGetDialogById{
+		UserId:   in.UserId,
+		PeerType: mtproto.PEER_CHANNEL,
+		PeerId:   in.PeerId,
+	})
+	if mentionedRead && dlg != nil && dlg.Dialog != nil {
+		_, _ = c.svcCtx.Dao.DialogClient.DialogUpdateUnreadCount(c.ctx, &dialog.TLDialogUpdateUnreadCount{
+			UserId:               in.UserId,
+			PeerType:             mtproto.PEER_CHANNEL,
+			PeerId:               in.PeerId,
+			UnreadCount:          wrapperspb.Int32(dlg.Dialog.GetUnreadCount()),
+			UnreadMentionsCount:  wrapperspb.Int32(0),
+			UnreadReactionsCount: wrapperspb.Int32(dlg.Dialog.GetUnreadReactionsCount()),
+		})
+	}
+
+	updateRead := mtproto.MakeTLUpdateReadMessagesContents(&mtproto.Update{
+		Messages:  ids,
+		Pts_INT32: pts,
+		PtsCount:  0,
+	}).To_Update()
+	_, _ = c.svcCtx.Dao.SyncClient.SyncUpdatesNotMe(c.ctx, &sync.TLSyncUpdatesNotMe{
+		UserId:        in.UserId,
+		PermAuthKeyId: in.AuthKeyId,
+		Updates:       mtproto.MakeUpdatesByUpdates(updateRead),
+	})
+	return mtproto.MakeTLMessagesAffectedMessages(&mtproto.Messages_AffectedMessages{
+		Pts:      pts,
+		PtsCount: 0,
+	}).To_Messages_AffectedMessages(), nil
 }
 
 var _ = channelmsg.MarshalMessage

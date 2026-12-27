@@ -103,6 +103,7 @@ func (c *MsgCore) updateChannelDialog(
 	}
 	if markRead {
 		unread = 0
+		mentions = 0
 	} else {
 		unread += unreadDelta
 		if mentioned {
@@ -132,16 +133,14 @@ func (c *MsgCore) updateChannelDialog(
 		update.ReadInboxMaxId = wrapperspb.Int32(topMessage)
 	}
 	_, _ = c.svcCtx.Dao.DialogClient.DialogInsertOrUpdateDialog(c.ctx, update)
-	if existing != nil && existing.Dialog != nil {
-		_, _ = c.svcCtx.Dao.DialogClient.DialogUpdateUnreadCount(c.ctx, &dialog.TLDialogUpdateUnreadCount{
-			UserId:               userId,
-			PeerType:             mtproto.PEER_CHANNEL,
-			PeerId:               channelId,
-			UnreadCount:          wrapperspb.Int32(unread),
-			UnreadMentionsCount:  wrapperspb.Int32(mentions),
-			UnreadReactionsCount: wrapperspb.Int32(reactions),
-		})
-	}
+	_, _ = c.svcCtx.Dao.DialogClient.DialogUpdateUnreadCount(c.ctx, &dialog.TLDialogUpdateUnreadCount{
+		UserId:               userId,
+		PeerType:             mtproto.PEER_CHANNEL,
+		PeerId:               channelId,
+		UnreadCount:          wrapperspb.Int32(unread),
+		UnreadMentionsCount:  wrapperspb.Int32(mentions),
+		UnreadReactionsCount: wrapperspb.Int32(reactions),
+	})
 }
 
 func (c *MsgCore) pushChannelUpdate(

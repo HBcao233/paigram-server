@@ -77,14 +77,31 @@ func (c *MessagesCore) MessagesGetMessages(in *mtproto.TLMessagesGetMessages) (*
 			UserId: c.MD.UserId,
 			IdList: idList,
 		})
+	if boxList == nil {
+		boxList = &message.Vector_MessageBox{}
+	}
+	found := make(map[int32]struct{}, len(boxList.GetDatas()))
+	for _, box := range boxList.GetDatas() {
+		if box != nil {
+			found[box.MessageId] = struct{}{}
+		}
+	}
+	missing := make([]int32, 0)
+	for _, id := range idList {
+		if _, ok := found[id]; !ok {
+			missing = append(missing, id)
+		}
+	}
+	if len(missing) > 0 {
+		if channelBoxes := c.getChannelMessagesByIDs(missing); len(channelBoxes) > 0 {
+			boxList.Datas = append(boxList.Datas, channelBoxes...)
+		}
+	}
 
 	boxList.Visit(c.MD.UserId,
 		func(messageList []*mtproto.Message) {
 			for _, msg := range messageList {
 				rMessages.Add(msg.Id, msg)
-			}
-			for i := rMessages.First(); i != nil; i = i.Next() {
-				rValues.Messages = append(rValues.Messages, i.Value().(*mtproto.Message))
 			}
 		},
 		func(userIdList []int64) {
@@ -104,16 +121,12 @@ func (c *MessagesCore) MessagesGetMessages(in *mtproto.TLMessagesGetMessages) (*
 			rValues.Chats = append(rValues.Chats, mChats.GetChatListByIdList(c.MD.UserId, chatIdList...)...)
 		},
 		func(channelIdList []int64) {
-			//mChannels, _ := c.svcCtx.Dao.ChannelClient.ChannelGetChannelListByIdList(
-			//	c.ctx,
-			//	&channelpb.TLChannelGetChannelListByIdList{
-			//		SelfUserId: c.MD.UserId,
-			//		Id:         channelIdList,
-			//	})
-			//if len(mChannels.GetDatas()) > 0 {
-			//	rValues.Chats = append(rValues.Chats, mChannels.GetDatas()...)
-			//}
+			rValues.Chats = append(rValues.Chats, c.getChannelChatsByIds(channelIdList...)...)
 		})
+
+	for i := rMessages.First(); i != nil; i = i.Next() {
+		rValues.Messages = append(rValues.Messages, i.Value().(*mtproto.Message))
+	}
 
 	return rValues, nil
 }

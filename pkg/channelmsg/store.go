@@ -552,6 +552,50 @@ func (s *Store) CountMentions(ctx context.Context, channelId int64, minId int32)
 	return r.Count, nil
 }
 
+func (s *Store) CountUnreadAfter(ctx context.Context, channelId, userId int64, minId, maxId int32) (int32, error) {
+	type row struct {
+		Count int32 `db:"count"`
+	}
+	r := &row{}
+	if err := s.db.QueryRowPartial(ctx, r,
+		"select count(*) as count from channel_messages where channel_id = ? and deleted = 0 and sender_user_id <> ? and id > ? and id > ?",
+		channelId, userId, minId, maxId); err != nil {
+		return 0, err
+	}
+	return r.Count, nil
+}
+
+func (s *Store) CountMentionsAfter(ctx context.Context, channelId int64, minId, readMaxId int32) (int32, error) {
+	type row struct {
+		Count int32 `db:"count"`
+	}
+	r := &row{}
+	if err := s.db.QueryRowPartial(ctx, r,
+		"select count(*) as count from channel_messages where channel_id = ? and deleted = 0 and mentioned = 1 and id > ? and id > ?",
+		channelId, minId, readMaxId); err != nil {
+		return 0, err
+	}
+	return r.Count, nil
+}
+
+func (s *Store) SelectActiveIDsUpTo(ctx context.Context, channelId int64, maxId int32) ([]int32, error) {
+	var ids []int32
+	query := "select id from channel_messages where channel_id = ? and deleted = 0"
+	args := []interface{}{channelId}
+	if maxId > 0 {
+		query += " and id <= ?"
+		args = append(args, maxId)
+	}
+	query += " order by id asc"
+	if err := s.db.QueryRowsPartial(ctx, &ids, query, args...); err != nil {
+		return nil, err
+	}
+	if ids == nil {
+		ids = []int32{}
+	}
+	return ids, nil
+}
+
 var _ = sql.ErrNoRows
 var _ = jsonx.MarshalToString
 
