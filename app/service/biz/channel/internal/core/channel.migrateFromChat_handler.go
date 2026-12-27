@@ -1,6 +1,8 @@
 package core
 
 import (
+	"unicode/utf8"
+
 	"github.com/teamgram/marmota/pkg/stores/sqlx"
 	"github.com/teamgram/proto/mtproto"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
@@ -53,7 +55,7 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 		noforwards bool
 		rights     = defaultBannedRightsValue(nil)
 	)
-	if len(title) > 255 || len(about) > 255 {
+	if utf8.RuneCountInString(title) > 255 || utf8.RuneCountInString(about) > 255 {
 		return nil, mtproto.ErrInputRequestInvalid
 	}
 	if chatInfo != nil {
@@ -149,6 +151,11 @@ func (c *ChannelCore) ChannelMigrateFromChat(in *channelpb.TLChannelMigrateFromC
 		}
 		lastInsertId, _, err2 := c.svcCtx.Dao.ChannelsDAO.InsertTx(tx, channelDO)
 		if err2 != nil {
+			// uk_migrated_from_chat_id 兜底并发迁移：若已存在则读取已有 channel。
+			if existed, selErr := c.svcCtx.Dao.ChannelsDAO.SelectByMigratedFromChatIdForUpdateTx(tx, chatId); selErr == nil && existed != nil {
+				existingId = existed.Id
+				return
+			}
 			result.Err = err2
 			return
 		}

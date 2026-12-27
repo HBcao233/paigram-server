@@ -65,21 +65,25 @@ func (dao *ChannelInvitesDAO) SelectListByChannel(ctx context.Context, channelId
 	return rList, nil
 }
 
-func (dao *ChannelInvitesDAO) IncrementUsage2(ctx context.Context, link string) error {
-	_, err := dao.db.Exec(ctx, "update channel_invites set usage2 = usage2 + 1 where link = ?", link)
-	return err
-}
-
 func (dao *ChannelInvitesDAO) IncrementUsage2Tx(tx *sqlx.Tx, link string, now int64) (rowsAffected int64, err error) {
-	query := "update channel_invites set usage2 = usage2 + 1 where link = ? and revoked = 0 and (expire_date = 0 or expire_date >= ?) and (usage_limit = 0 or usage2 < usage_limit)"
-	r, err := tx.Exec(query, link, now)
+	query := "update channel_invites set usage2 = usage2 + 1 where link = ? and revoked = 0 and (start_date = 0 or start_date <= ?) and (expire_date = 0 or expire_date >= ?) and (usage_limit = 0 or usage2 < usage_limit)"
+	r, err := tx.Exec(query, link, now, now)
 	if err != nil {
 		return 0, err
 	}
 	return r.RowsAffected()
 }
 
-func (dao *ChannelInvitesDAO) RevokePermanentTx(tx *sqlx.Tx, channelId int64, now int64) (rowsAffected int64, err error) {
+func (dao *ChannelInvitesDAO) IncrementRequestedTx(tx *sqlx.Tx, id int64) (rowsAffected int64, err error) {
+	query := "update channel_invites set requested = requested + 1 where id = ? and request_needed = 1"
+	r, err := tx.Exec(query, id)
+	if err != nil {
+		return 0, err
+	}
+	return r.RowsAffected()
+}
+
+func (dao *ChannelInvitesDAO) RevokePermanentTx(tx *sqlx.Tx, channelId int64) (rowsAffected int64, err error) {
 	query := "update channel_invites set revoked = 1 where channel_id = ? and permanent = 1 and revoked = 0"
 	r, err := tx.Exec(query, channelId)
 	if err != nil {

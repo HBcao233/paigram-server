@@ -28,7 +28,7 @@ func (c *ChannelCore) ChannelLeaveChannel(in *channelpb.TLChannelLeaveChannel) (
 		return nil, mtproto.ErrChatWriteForbidden
 	}
 	if p.GetPredicateName() == mtproto.Predicate_channelParticipantLeft {
-		return c.loadMutableChannel(in.ChannelId)
+		return c.loadMutableChannel(in.ChannelId, in.UserId)
 	}
 
 	now := unixNow()
@@ -81,5 +81,5 @@ func (c *ChannelCore) ChannelLeaveChannel(in *channelpb.TLChannelLeaveChannel) (
 		return nil, err
 	}
 
-	return c.loadMutableChannel(in.ChannelId)
+	return c.loadMutableChannel(in.ChannelId, in.UserId)
 }

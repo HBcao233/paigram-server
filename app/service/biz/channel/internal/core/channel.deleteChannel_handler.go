@@ -29,7 +29,7 @@ func (c *ChannelCore) ChannelDeleteChannel(in *channelpb.TLChannelDeleteChannel)
 			result.Err = err2
 			return
 		}
-		if _, err2 := c.svcCtx.Dao.ChannelParticipantsDAO.UpdateStateByChannelTx(tx, mtproto.ChatMemberStateKicked, in.ChannelId); err2 != nil {
+		if _, err2 := c.svcCtx.Dao.ChannelParticipantsDAO.UpdateStateByChannelTx(tx, mtproto.ChatMemberStateKicked, now, now, in.ChannelId); err2 != nil {
 			result.Err = err2
 			return
 		}
@@ -42,5 +42,5 @@ func (c *ChannelCore) ChannelDeleteChannel(in *channelpb.TLChannelDeleteChannel)
 		return nil, err
 	}
 
-	return c.loadMutableChannel(in.ChannelId)
+	return c.loadMutableChannel(in.ChannelId, in.OperatorId)
 }

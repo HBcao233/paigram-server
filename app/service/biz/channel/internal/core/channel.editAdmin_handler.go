@@ -67,5 +67,5 @@ func (c *ChannelCore) ChannelEditAdmin(in *channelpb.TLChannelEditAdmin) (*chann
 		return nil, err
 	}
 
-	return c.loadMutableChannel(in.ChannelId)
+	return c.loadMutableChannel(in.ChannelId, in.OperatorId, in.UserId)
 }

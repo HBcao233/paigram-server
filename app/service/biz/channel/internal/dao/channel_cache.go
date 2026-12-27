@@ -9,7 +9,6 @@ import (
 	"github.com/teamgram/marmota/pkg/stores/sqlx"
 	"github.com/teamgram/proto/mtproto"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
-	"github.com/teamgram/teamgram-server/app/service/biz/channel/internal/dal/dataobject"
 	"github.com/teamgram/teamgram-server/app/service/media/media"
 )
 
@@ -85,7 +84,15 @@ func (d *Dao) getChannelParticipantListByIdList(ctx context.Context, channelId i
 		return []*mtproto.ChannelParticipant{}
 	}
 	participants := make([]*mtproto.ChannelParticipant, 0, len(idList))
+	seen := make(map[int64]struct{}, len(idList))
 	for _, userId := range idList {
+		if userId == 0 {
+			continue
+		}
+		if _, ok := seen[userId]; ok {
+			continue
+		}
+		seen[userId] = struct{}{}
 		var p *mtproto.ChannelParticipant
 		err := d.CachedConn.QueryRow(
 			ctx,
@@ -127,55 +134,4 @@ func (d *Dao) GetMutableChannel(ctx context.Context, channelId int64, id ...int6
 		ChannelFull:         cacheData.ChannelFullData,
 		ChannelParticipants: participants,
 	}, nil
-}
-
-func (d *Dao) GetMutableChannelByDO(ctx context.Context, do *dataobject.ChannelsDO, participants []*dataobject.ChannelParticipantsDO) (*channelpb.MutableChannel, error) {
-	pts := int32(0)
-	if ptsDO, _ := d.ChannelPtsDAO.Select(ctx, do.Id); ptsDO != nil {
-		pts = ptsDO.Pts
-	}
-	var photo *mtproto.Photo
-	if do.PhotoId != 0 {
-		photo, _ = d.MediaClient.MediaGetPhoto(ctx, &media.TLMediaGetPhoto{PhotoId: do.PhotoId})
-	}
-
-	m := &channelpb.MutableChannel{
-		PredicateName: "mutableChannel",
-		Channel:       d.MakeChannelByDO(do, pts, photo),
-		ChannelFull:   d.MakeChannelFullByDO(do, pts, photo),
-	}
-	for _, p := range participants {
-		m.ChannelParticipants = append(m.ChannelParticipants, d.MakeChannelParticipantByDO(p))
-	}
-	return m, nil
-}
-
-func (d *Dao) PutMutableChannel(ctx context.Context, m *channelpb.MutableChannel) error {
-	if m == nil || m.Channel == nil {
-		return nil
-	}
-	rows, err := d.ChannelParticipantsDAO.SelectListByChannel(ctx, m.Id())
-	if err != nil {
-		return err
-	}
-	cacheData := &ChannelCacheData{
-		ChannelData:       m.Channel,
-		ChannelFullData:   m.ChannelFull,
-		ParticipantIdList: make([]int64, 0, len(rows)),
-	}
-	for _, row := range rows {
-		if row.UserId != 0 {
-			cacheData.ParticipantIdList = append(cacheData.ParticipantIdList, row.UserId)
-		}
-	}
-	if err := d.CachedConn.SetCache(ctx, d.GetChannelCacheKey(m.Id()), cacheData); err != nil {
-		return err
-	}
-	for _, p := range m.ChannelParticipants {
-		userId := channelpb.ChannelParticipantUserId(p)
-		if userId != 0 {
-			_ = d.CachedConn.SetCache(ctx, d.GetChannelParticipantCacheKey(m.Id(), userId), p)
-		}
-	}
-	return nil
 }

@@ -25,11 +25,39 @@ func (c *ChannelCore) ChannelJoinChannel(in *channelpb.TLChannelJoinChannel) (*c
 			return nil, mtproto.ErrUserAlreadyParticipant
 		}
 	}
+	now := unixNow()
 	if m.JoinRequest() {
+		var alreadyParticipant bool
+		err = c.execTx(nil, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
+			existing, err2 := c.svcCtx.Dao.ChannelParticipantsDAO.SelectByChannelAndUserForUpdateTx(tx, in.ChannelId, in.UserId)
+			if err2 != nil {
+				result.Err = err2
+				return
+			}
+			if existing != nil {
+				if existing.ParticipantType == mtproto.ChatMemberBanned {
+					result.Err = mtproto.ErrChatWriteForbidden
+					return
+				}
+				if existing.State == mtproto.ChatMemberStateNormal {
+					alreadyParticipant = true
+					return
+				}
+			}
+			if _, err2 = c.svcCtx.Dao.ChannelJoinRequestsDAO.InsertIgnorePendingTx(tx, in.ChannelId, in.UserId, 0, now); err2 != nil {
+				result.Err = err2
+				return
+			}
+		})
+		if err != nil {
+			return nil, err
+		}
+		if alreadyParticipant {
+			return c.loadMutableChannel(in.ChannelId, in.UserId)
+		}
 		return nil, mtproto.ErrInviteRequestSent
 	}
 
-	now := unixNow()
 	err = c.execTx(c.channelCacheKeys(in.ChannelId, in.UserId), func(tx *sqlx.Tx, result *sqlx.StoreResult) {
 		existing, err2 := c.svcCtx.Dao.ChannelParticipantsDAO.SelectByChannelAndUserForUpdateTx(tx, in.ChannelId, in.UserId)
 		if err2 != nil {
@@ -64,5 +92,5 @@ func (c *ChannelCore) ChannelJoinChannel(in *channelpb.TLChannelJoinChannel) (*c
 		return nil, err
 	}
 
-	return c.loadMutableChannel(in.ChannelId)
+	return c.loadMutableChannel(in.ChannelId, in.UserId)
 }

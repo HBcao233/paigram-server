@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"github.com/teamgram/marmota/pkg/stores/sqlx"
+	"github.com/teamgram/proto/mtproto"
 	"github.com/teamgram/teamgram-server/app/service/biz/channel/internal/dal/dataobject"
 	"github.com/zeromicro/go-zero/core/logx"
 )
@@ -109,13 +111,67 @@ func (dao *ChannelParticipantsDAO) UpdateParticipantTx(tx *sqlx.Tx, participantT
 	return r.RowsAffected()
 }
 
-func (dao *ChannelParticipantsDAO) UpdateStateByChannelTx(tx *sqlx.Tx, state int32, channelId int64) (rowsAffected int64, err error) {
-	query := "update channel_participants set state = ? where channel_id = ?"
-	r, err := tx.Exec(query, state, channelId)
+func (dao *ChannelParticipantsDAO) UpdateStateByChannelTx(tx *sqlx.Tx, state int32, leftAt, kickedAt int64, channelId int64) (rowsAffected int64, err error) {
+	query := "update channel_participants set state = ?, left_at = ?, kicked_at = ? where channel_id = ?"
+	r, err := tx.Exec(query, state, leftAt, kickedAt, channelId)
 	if err != nil {
 		return
 	}
 	return r.RowsAffected()
+}
+
+func (dao *ChannelParticipantsDAO) SelectPageByChannel(ctx context.Context, channelId int64, participantType int32, q string, offset, limit int) (rList []dataobject.ChannelParticipantsDO, total int32, err error) {
+	where := []string{"channel_id = ?"}
+	args := []interface{}{channelId}
+
+	switch participantType {
+	case 0:
+		where = append(where, "participant_type <> ?", "state = ?")
+		args = append(args, mtproto.ChatMemberBanned, mtproto.ChatMemberStateNormal)
+	case mtproto.ChatMemberCreator:
+		where = append(where, "participant_type = ?", "state = ?")
+		args = append(args, mtproto.ChatMemberCreator, mtproto.ChatMemberStateNormal)
+	case mtproto.ChatMemberAdmin:
+		where = append(where, "participant_type = ?", "state = ?")
+		args = append(args, mtproto.ChatMemberAdmin, mtproto.ChatMemberStateNormal)
+	case mtproto.ChatMemberBanned:
+		where = append(where, "participant_type = ?")
+		args = append(args, mtproto.ChatMemberBanned)
+	case mtproto.ChatMemberNormal:
+		where = append(where, "participant_type = ?", "state = ?")
+		args = append(args, mtproto.ChatMemberNormal, mtproto.ChatMemberStateNormal)
+	default:
+		// 默认把非 banned 的 left/kicked 记录视为 left 过滤条件。
+		where = append(where, "participant_type <> ?", "state in (?, ?)")
+		args = append(args, mtproto.ChatMemberBanned, mtproto.ChatMemberStateLeft, mtproto.ChatMemberStateKicked)
+	}
+	if q != "" {
+		where = append(where, "cast(user_id as char) like ?")
+		args = append(args, "%"+q+"%")
+	}
+	whereSQL := strings.Join(where, " and ")
+
+	type countResult struct {
+		Count int32 `db:"count"`
+	}
+	count := &countResult{}
+	countQuery := "select count(*) as count from channel_participants where " + whereSQL
+	if err = dao.db.QueryRowPartial(ctx, count, countQuery, args...); err != nil {
+		logx.WithContext(ctx).Errorf("queryx in ChannelParticipantsDAO.SelectPageByChannel(_), error: %v", err)
+		return nil, 0, err
+	}
+	total = count.Count
+	if total == 0 || limit <= 0 {
+		return []dataobject.ChannelParticipantsDO{}, total, nil
+	}
+
+	query := "select " + channelParticipantFields + " from channel_participants where " + whereSQL + " order by user_id asc limit ? offset ?"
+	listArgs := append(append([]interface{}{}, args...), limit, offset)
+	if err = dao.db.QueryRowsPartial(ctx, &rList, query, listArgs...); err != nil {
+		logx.WithContext(ctx).Errorf("queryx in ChannelParticipantsDAO.SelectPageByChannel(_), error: %v", err)
+		return nil, 0, err
+	}
+	return rList, total, nil
 }
 
 func (dao *ChannelParticipantsDAO) UpdateAvailableMinIdByChannelTx(tx *sqlx.Tx, availableMinId int32, channelId int64) (rowsAffected int64, err error) {

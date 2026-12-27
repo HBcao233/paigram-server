@@ -29,7 +29,7 @@ func (c *ChannelCore) ChannelCheckChatInvite(in *channelpb.TLChannelCheckChatInv
 		return nil, mtproto.ErrInviteHashExpired
 	}
 
-	m, err := c.loadMutableChannel(invite.ChannelId)
+	m, err := c.loadMutableChannel(invite.ChannelId, in.SelfId, invite.AdminId)
 	if err != nil {
 		return nil, mtproto.ErrInviteHashInvalid
 	}

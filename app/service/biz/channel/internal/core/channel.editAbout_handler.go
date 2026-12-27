@@ -1,13 +1,15 @@
 package core
 
 import (
+	"unicode/utf8"
+
 	"github.com/teamgram/marmota/pkg/stores/sqlx"
 	"github.com/teamgram/proto/mtproto"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
 )
 
 func (c *ChannelCore) ChannelEditAbout(in *channelpb.TLChannelEditAbout) (*channelpb.MutableChannel, error) {
-	if len(in.About) > 255 {
+	if utf8.RuneCountInString(in.About) > 255 {
 		return nil, mtproto.ErrInputRequestInvalid
 	}
 	m, err := c.loadMutableChannel(in.ChannelId, in.OperatorId)
@@ -39,5 +41,5 @@ func (c *ChannelCore) ChannelEditAbout(in *channelpb.TLChannelEditAbout) (*chann
 		return nil, err
 	}
 
-	return c.loadMutableChannel(in.ChannelId)
+	return c.loadMutableChannel(in.ChannelId, in.OperatorId)
 }

@@ -9,6 +9,7 @@ type Mysql struct {
 	*sqlx.DB
 	*mysql_dao.ChannelAdminLogsDAO
 	*mysql_dao.ChannelInvitesDAO
+	*mysql_dao.ChannelJoinRequestsDAO
 	*mysql_dao.ChannelMessagesDAO
 	*mysql_dao.ChannelParticipantsDAO
 	*mysql_dao.ChannelPtsDAO
@@ -21,6 +22,7 @@ func newMysqlDao(db *sqlx.DB) *Mysql {
 		DB:                     db,
 		ChannelAdminLogsDAO:    mysql_dao.NewChannelAdminLogsDAO(db),
 		ChannelInvitesDAO:      mysql_dao.NewChannelInvitesDAO(db),
+		ChannelJoinRequestsDAO: mysql_dao.NewChannelJoinRequestsDAO(db),
 		ChannelMessagesDAO:     mysql_dao.NewChannelMessagesDAO(db),
 		ChannelParticipantsDAO: mysql_dao.NewChannelParticipantsDAO(db),
 		ChannelPtsDAO:          mysql_dao.NewChannelPtsDAO(db),

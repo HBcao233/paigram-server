@@ -19,10 +19,10 @@ func NewChannelsDAO(db *sqlx.DB) *ChannelsDAO {
 	return &ChannelsDAO{db: db}
 }
 
-const channelsFields = "id, creator_user_id, access_hash, title, about, photo_id, megagroup, broadcast, username, usernames, hidden_prehistory, default_banned_rights, slowmode_seconds, join_request, join_to_send, signatures, participants_hidden, migrated_from_chat_id, migrated_from_max_id, available_min_id, ttl_period, noforwards, deactivated, participant_count, version, date"
+const channelsFields = "id, creator_user_id, access_hash, title, about, photo_id, megagroup, broadcast, username, usernames, hidden_prehistory, default_banned_rights, slowmode_seconds, join_request, join_to_send, signatures, participants_hidden, ifnull(migrated_from_chat_id, 0) as migrated_from_chat_id, migrated_from_max_id, available_min_id, ttl_period, noforwards, deactivated, participant_count, version, date"
 
 func (dao *ChannelsDAO) Insert(ctx context.Context, do *dataobject.ChannelsDO) (lastInsertId, rowsAffected int64, err error) {
-	query := "insert into channels(creator_user_id, access_hash, title, about, photo_id, megagroup, broadcast, username, usernames, hidden_prehistory, default_banned_rights, slowmode_seconds, join_request, join_to_send, signatures, participants_hidden, migrated_from_chat_id, migrated_from_max_id, available_min_id, ttl_period, noforwards, deactivated, participant_count, version, date) values (:creator_user_id, :access_hash, :title, :about, :photo_id, :megagroup, :broadcast, :username, :usernames, :hidden_prehistory, :default_banned_rights, :slowmode_seconds, :join_request, :join_to_send, :signatures, :participants_hidden, :migrated_from_chat_id, :migrated_from_max_id, :available_min_id, :ttl_period, :noforwards, :deactivated, :participant_count, :version, :date)"
+	query := "insert into channels(creator_user_id, access_hash, title, about, photo_id, megagroup, broadcast, username, usernames, hidden_prehistory, default_banned_rights, slowmode_seconds, join_request, join_to_send, signatures, participants_hidden, migrated_from_chat_id, migrated_from_max_id, available_min_id, ttl_period, noforwards, deactivated, participant_count, version, date) values (:creator_user_id, :access_hash, :title, :about, :photo_id, :megagroup, :broadcast, :username, :usernames, :hidden_prehistory, :default_banned_rights, :slowmode_seconds, :join_request, :join_to_send, :signatures, :participants_hidden, nullif(:migrated_from_chat_id, 0), :migrated_from_max_id, :available_min_id, :ttl_period, :noforwards, :deactivated, :participant_count, :version, :date)"
 	r, err := dao.db.NamedExec(ctx, query, do)
 	if err != nil {
 		logx.WithContext(ctx).Errorf("namedExec in ChannelsDAO.Insert(%v), error: %v", do, err)
@@ -34,7 +34,7 @@ func (dao *ChannelsDAO) Insert(ctx context.Context, do *dataobject.ChannelsDO) (
 }
 
 func (dao *ChannelsDAO) InsertTx(tx *sqlx.Tx, do *dataobject.ChannelsDO) (lastInsertId, rowsAffected int64, err error) {
-	query := "insert into channels(creator_user_id, access_hash, title, about, photo_id, megagroup, broadcast, username, usernames, hidden_prehistory, default_banned_rights, slowmode_seconds, join_request, join_to_send, signatures, participants_hidden, migrated_from_chat_id, migrated_from_max_id, available_min_id, ttl_period, noforwards, deactivated, participant_count, version, date) values (:creator_user_id, :access_hash, :title, :about, :photo_id, :megagroup, :broadcast, :username, :usernames, :hidden_prehistory, :default_banned_rights, :slowmode_seconds, :join_request, :join_to_send, :signatures, :participants_hidden, :migrated_from_chat_id, :migrated_from_max_id, :available_min_id, :ttl_period, :noforwards, :deactivated, :participant_count, :version, :date)"
+	query := "insert into channels(creator_user_id, access_hash, title, about, photo_id, megagroup, broadcast, username, usernames, hidden_prehistory, default_banned_rights, slowmode_seconds, join_request, join_to_send, signatures, participants_hidden, migrated_from_chat_id, migrated_from_max_id, available_min_id, ttl_period, noforwards, deactivated, participant_count, version, date) values (:creator_user_id, :access_hash, :title, :about, :photo_id, :megagroup, :broadcast, :username, :usernames, :hidden_prehistory, :default_banned_rights, :slowmode_seconds, :join_request, :join_to_send, :signatures, :participants_hidden, nullif(:migrated_from_chat_id, 0), :migrated_from_max_id, :available_min_id, :ttl_period, :noforwards, :deactivated, :participant_count, :version, :date)"
 	r, err := tx.NamedExec(query, do)
 	if err != nil {
 		logx.WithContext(tx.Context()).Errorf("namedExec in ChannelsDAO.InsertTx(%v), error: %v", do, err)
@@ -99,29 +99,11 @@ func (dao *ChannelsDAO) SelectByIdList(ctx context.Context, idList []int64) (rLi
 	return rList, nil
 }
 
-func (dao *ChannelsDAO) UpdateTitle(ctx context.Context, title string, date int64, id int64) (rowsAffected int64, err error) {
-	query := "update channels set title = ?, version = version + 1, date = ? where id = ?"
-	r, err := dao.db.Exec(ctx, query, title, date, id)
-	if err != nil {
-		return
-	}
-	return r.RowsAffected()
-}
-
 func (dao *ChannelsDAO) UpdateTitleTx(tx *sqlx.Tx, title string, date int64, id int64) (rowsAffected int64, err error) {
 	query := "update channels set title = ?, version = version + 1, date = ? where id = ?"
 	r, err := tx.Exec(query, title, date, id)
 	if err != nil {
 		return 0, err
-	}
-	return r.RowsAffected()
-}
-
-func (dao *ChannelsDAO) UpdateAbout(ctx context.Context, about string, date int64, id int64) (rowsAffected int64, err error) {
-	query := "update channels set about = ?, version = version + 1, date = ? where id = ?"
-	r, err := dao.db.Exec(ctx, query, about, date, id)
-	if err != nil {
-		return
 	}
 	return r.RowsAffected()
 }
@@ -135,29 +117,11 @@ func (dao *ChannelsDAO) UpdateAboutTx(tx *sqlx.Tx, about string, date int64, id 
 	return r.RowsAffected()
 }
 
-func (dao *ChannelsDAO) UpdatePhotoId(ctx context.Context, photoId int64, date int64, id int64) (rowsAffected int64, err error) {
-	query := "update channels set photo_id = ?, version = version + 1, date = ? where id = ?"
-	r, err := dao.db.Exec(ctx, query, photoId, date, id)
-	if err != nil {
-		return
-	}
-	return r.RowsAffected()
-}
-
 func (dao *ChannelsDAO) UpdatePhotoIdTx(tx *sqlx.Tx, photoId int64, date int64, id int64) (rowsAffected int64, err error) {
 	query := "update channels set photo_id = ?, version = version + 1, date = ? where id = ?"
 	r, err := tx.Exec(query, photoId, date, id)
 	if err != nil {
 		return 0, err
-	}
-	return r.RowsAffected()
-}
-
-func (dao *ChannelsDAO) UpdateHiddenPrehistory(ctx context.Context, hidden bool, date int64, id int64) (rowsAffected int64, err error) {
-	query := "update channels set hidden_prehistory = ?, version = version + 1, date = ? where id = ?"
-	r, err := dao.db.Exec(ctx, query, hidden, date, id)
-	if err != nil {
-		return
 	}
 	return r.RowsAffected()
 }
@@ -189,24 +153,6 @@ func (dao *ChannelsDAO) UpdateParticipantCountDeltaTx(tx *sqlx.Tx, delta int32, 
 	return r.RowsAffected()
 }
 
-func (dao *ChannelsDAO) UpdateDefaultBannedRights(ctx context.Context, rights int64, date int64, id int64) (rowsAffected int64, err error) {
-	query := "update channels set default_banned_rights = ?, version = version + 1, date = ? where id = ?"
-	r, err := dao.db.Exec(ctx, query, rights, date, id)
-	if err != nil {
-		return
-	}
-	return r.RowsAffected()
-}
-
-func (dao *ChannelsDAO) UpdateParticipantCount(ctx context.Context, count int32, date int64, id int64) (rowsAffected int64, err error) {
-	query := "update channels set participant_count = ?, version = version + 1, date = ? where id = ?"
-	r, err := dao.db.Exec(ctx, query, count, date, id)
-	if err != nil {
-		return
-	}
-	return r.RowsAffected()
-}
-
 func (dao *ChannelsDAO) UpdateParticipantCountTx(tx *sqlx.Tx, count int32, date int64, id int64) (rowsAffected int64, err error) {
 	query := "update channels set participant_count = ?, version = version + 1, date = ? where id = ?"
 	r, err := tx.Exec(query, count, date, id)
@@ -216,27 +162,9 @@ func (dao *ChannelsDAO) UpdateParticipantCountTx(tx *sqlx.Tx, count int32, date 
 	return r.RowsAffected()
 }
 
-func (dao *ChannelsDAO) UpdateDeactivated(ctx context.Context, deactivated bool, date int64, id int64) (rowsAffected int64, err error) {
-	query := "update channels set deactivated = ?, version = version + 1, date = ? where id = ?"
-	r, err := dao.db.Exec(ctx, query, deactivated, date, id)
-	if err != nil {
-		return
-	}
-	return r.RowsAffected()
-}
-
 func (dao *ChannelsDAO) UpdateDeactivatedTx(tx *sqlx.Tx, deactivated bool, date int64, id int64) (rowsAffected int64, err error) {
 	query := "update channels set deactivated = ?, version = version + 1, date = ? where id = ?"
 	r, err := tx.Exec(query, deactivated, date, id)
-	if err != nil {
-		return
-	}
-	return r.RowsAffected()
-}
-
-func (dao *ChannelsDAO) UpdateAvailableMinId(ctx context.Context, availableMinId int32, id int64) (rowsAffected int64, err error) {
-	query := "update channels set available_min_id = ? where id = ?"
-	r, err := dao.db.Exec(ctx, query, availableMinId, id)
 	if err != nil {
 		return
 	}

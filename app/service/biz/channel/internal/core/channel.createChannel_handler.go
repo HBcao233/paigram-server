@@ -1,6 +1,8 @@
 package core
 
 import (
+	"unicode/utf8"
+
 	"github.com/teamgram/marmota/pkg/stores/sqlx"
 	"github.com/teamgram/proto/mtproto"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
@@ -12,7 +14,7 @@ func (c *ChannelCore) ChannelCreateChannel(in *channelpb.TLChannelCreateChannel)
 	if in.Title == "" {
 		return nil, mtproto.ErrChatTitleEmpty
 	}
-	if len(in.Title) > 255 || len(in.About) > 255 {
+	if utf8.RuneCountInString(in.Title) > 255 || utf8.RuneCountInString(in.About) > 255 {
 		return nil, mtproto.ErrInputRequestInvalid
 	}
 	if in.CreatorId <= 0 {

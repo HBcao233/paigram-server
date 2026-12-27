@@ -50,6 +50,7 @@ func (c *ChannelCore) ChannelEditBanned(in *channelpb.TLChannelEditBanned) (*cha
 
 	participantType := int32(mtproto.ChatMemberNormal)
 	state := int32(mtproto.ChatMemberStateNormal)
+	leftAt := int64(0)
 	kickedAt := int64(0)
 	var countDelta int32
 	if isBan {
@@ -60,7 +61,9 @@ func (c *ChannelCore) ChannelEditBanned(in *channelpb.TLChannelEditBanned) (*cha
 			countDelta = -1
 		}
 	} else if targetBanned {
-		countDelta = 1
+		// 解封只移除封禁，不应把用户恢复为频道成员。
+		state = mtproto.ChatMemberStateLeft
+		leftAt = now
 	}
 
 	err = c.execTx(c.channelCacheKeys(in.ChannelId, in.UserId), func(tx *sqlx.Tx, result *sqlx.StoreResult) {
@@ -70,7 +73,7 @@ func (c *ChannelCore) ChannelEditBanned(in *channelpb.TLChannelEditBanned) (*cha
 			0,
 			bannedRights,
 			state,
-			0,
+			leftAt,
 			kickedAt,
 			"",
 			in.ChannelId,
@@ -99,5 +102,5 @@ func (c *ChannelCore) ChannelEditBanned(in *channelpb.TLChannelEditBanned) (*cha
 		return nil, err
 	}
 
-	return c.loadMutableChannel(in.ChannelId)
+	return c.loadMutableChannel(in.ChannelId, in.OperatorId, in.UserId)
 }

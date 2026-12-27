@@ -75,3 +75,19 @@ func TestMutableChannelHiddenPrehistoryAndConversions(t *testing.T) {
 		t.Fatalf("unexpected decoded channel: %v", &decoded)
 	}
 }
+
+func TestMutableChannelCanInviteWithNilDefaultBannedRights(t *testing.T) {
+	normal := mtproto.MakeTLChannelParticipant(&mtproto.ChannelParticipant{
+		UserId: 2002,
+	}).To_ChannelParticipant()
+	m := &MutableChannel{
+		Channel: mtproto.MakeTLChannel(&mtproto.Chat{
+			Id:        10,
+			Megagroup: true,
+		}).To_Chat(),
+		ChannelParticipants: []*mtproto.ChannelParticipant{normal},
+	}
+	if !m.CanInvite(2002) {
+		t.Fatal("expected nil default banned rights to mean no invite restriction")
+	}
+}

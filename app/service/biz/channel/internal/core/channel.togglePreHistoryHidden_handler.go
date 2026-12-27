@@ -18,7 +18,7 @@ func (c *ChannelCore) ChannelTogglePreHistoryHidden(in *channelpb.TLChannelToggl
 		return nil, mtproto.ErrChatAdminRequired
 	}
 	if m.HiddenPrehistory() == in.Enabled {
-		return c.loadMutableChannel(in.ChannelId)
+		return c.loadMutableChannel(in.ChannelId, in.OperatorId)
 	}
 
 	now := unixNow()
@@ -36,5 +36,5 @@ func (c *ChannelCore) ChannelTogglePreHistoryHidden(in *channelpb.TLChannelToggl
 		return nil, err
 	}
 
-	return c.loadMutableChannel(in.ChannelId)
+	return c.loadMutableChannel(in.ChannelId, in.OperatorId)
 }

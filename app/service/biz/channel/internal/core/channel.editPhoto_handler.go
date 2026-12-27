@@ -37,5 +37,5 @@ func (c *ChannelCore) ChannelEditPhoto(in *channelpb.TLChannelEditPhoto) (*chann
 		return nil, err
 	}
 
-	return c.loadMutableChannel(in.ChannelId)
+	return c.loadMutableChannel(in.ChannelId, in.OperatorId)
 }

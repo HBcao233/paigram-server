@@ -35,7 +35,7 @@ func (c *ChannelCore) ChannelInviteToChannel(in *channelpb.TLChannelInviteToChan
 		userIds = append(userIds, userId)
 	}
 	if len(userIds) == 0 {
-		return c.loadMutableChannel(in.ChannelId)
+		return c.loadMutableChannel(in.ChannelId, in.OperatorId)
 	}
 
 	var added int32
@@ -82,5 +82,8 @@ func (c *ChannelCore) ChannelInviteToChannel(in *channelpb.TLChannelInviteToChan
 		return nil, err
 	}
 
-	return c.loadMutableChannel(in.ChannelId)
+	ids := make([]int64, 0, 1+len(userIds))
+	ids = append(ids, in.OperatorId)
+	ids = append(ids, userIds...)
+	return c.loadMutableChannel(in.ChannelId, ids...)
 }

@@ -45,9 +45,44 @@ func (c *ChannelCore) ChannelImportChatInvite(in *channelpb.TLChannelImportChatI
 		return nil, mtproto.ErrChatWriteForbidden
 	}
 	if m.IsParticipant(in.SelfId) {
-		return c.loadMutableChannel(invite.ChannelId)
+		return c.loadMutableChannel(invite.ChannelId, in.SelfId)
 	}
 	if invite.RequestNeeded {
+		var alreadyParticipant bool
+		err = c.execTx(nil, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
+			existing, err2 := c.svcCtx.Dao.ChannelParticipantsDAO.SelectByChannelAndUserForUpdateTx(tx, invite.ChannelId, in.SelfId)
+			if err2 != nil {
+				result.Err = err2
+				return
+			}
+			if existing != nil {
+				if existing.ParticipantType == mtproto.ChatMemberBanned {
+					result.Err = mtproto.ErrChatWriteForbidden
+					return
+				}
+				if existing.State == mtproto.ChatMemberStateNormal {
+					alreadyParticipant = true
+					return
+				}
+			}
+			rowsAffected, err2 := c.svcCtx.Dao.ChannelJoinRequestsDAO.InsertIgnorePendingTx(tx, invite.ChannelId, in.SelfId, invite.Id, now)
+			if err2 != nil {
+				result.Err = err2
+				return
+			}
+			if rowsAffected > 0 {
+				if _, err2 = c.svcCtx.Dao.ChannelInvitesDAO.IncrementRequestedTx(tx, invite.Id); err2 != nil {
+					result.Err = err2
+					return
+				}
+			}
+		})
+		if err != nil {
+			return nil, err
+		}
+		if alreadyParticipant {
+			return c.loadMutableChannel(invite.ChannelId, in.SelfId)
+		}
 		return nil, mtproto.ErrInviteRequestSent
 	}
 
@@ -93,5 +128,5 @@ func (c *ChannelCore) ChannelImportChatInvite(in *channelpb.TLChannelImportChatI
 		return nil, err
 	}
 
-	return c.loadMutableChannel(invite.ChannelId)
+	return c.loadMutableChannel(invite.ChannelId, in.SelfId)
 }

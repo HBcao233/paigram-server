@@ -221,7 +221,7 @@ func (m *MutableChannel) CanInvite(userId int64) bool {
 		p.GetPredicateName() == mtproto.Predicate_channelParticipantSelf {
 		rights := m.DefaultBannedRights()
 		if rights == nil {
-			return false
+			return true
 		}
 		return rights.CanInviteUsers(int32(time.Now().Unix()))
 	}

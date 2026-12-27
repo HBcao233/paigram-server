@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS `channels` (
   `join_to_send` tinyint(1) NOT NULL DEFAULT '0',
   `signatures` tinyint(1) NOT NULL DEFAULT '0',
   `participants_hidden` tinyint(1) NOT NULL DEFAULT '0',
-  `migrated_from_chat_id` bigint(20) NOT NULL DEFAULT '0',
+  `migrated_from_chat_id` bigint(20) DEFAULT NULL,
   `migrated_from_max_id` int(11) NOT NULL DEFAULT '0',
   `available_min_id` int(11) NOT NULL DEFAULT '0',
   `ttl_period` int(11) NOT NULL DEFAULT '0',
@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS `channels` (
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  KEY `idx_migrated_from_chat_id` (`migrated_from_chat_id`),
+  UNIQUE KEY `uk_migrated_from_chat_id` (`migrated_from_chat_id`),
   KEY `idx_creator_date` (`creator_user_id`, `date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -55,6 +55,20 @@ CREATE TABLE IF NOT EXISTS `channel_participants` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_channel_user` (`channel_id`, `user_id`),
   KEY `idx_user_state` (`user_id`, `state`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `channel_join_requests` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `channel_id` bigint(20) NOT NULL,
+  `user_id` bigint(20) NOT NULL,
+  `invite_id` bigint(20) NOT NULL DEFAULT '0',
+  `state` int(11) NOT NULL DEFAULT '0',
+  `date2` bigint(20) NOT NULL DEFAULT '0',
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_channel_user` (`channel_id`, `user_id`),
+  KEY `idx_channel_state` (`channel_id`, `state`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `channel_pts` (

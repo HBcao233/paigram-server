@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<table sqlname="channel_join_requests">
+    <operation name="InsertIgnorePendingTx">
+        <sql>
+            INSERT IGNORE INTO channel_join_requests
+                (channel_id, user_id, invite_id, state, date2)
+            VALUES
+                (?, ?, ?, 0, ?)
+        </sql>
+    </operation>
+    <operation name="SelectByChannelAndUser">
+        <sql>
+            SELECT id, channel_id, user_id, invite_id, state, date2
+            FROM channel_join_requests
+            WHERE channel_id=? AND user_id=?
+        </sql>
+    </operation>
+</table>

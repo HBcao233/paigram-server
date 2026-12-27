@@ -1,6 +1,8 @@
 package core
 
 import (
+	"unicode/utf8"
+
 	"github.com/teamgram/marmota/pkg/stores/sqlx"
 	"github.com/teamgram/proto/mtproto"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
@@ -11,7 +13,7 @@ func (c *ChannelCore) ChannelExportChatInvite(in *channelpb.TLChannelExportChatI
 	if in.AdminId <= 0 {
 		return nil, mtproto.ErrChatAdminRequired
 	}
-	if in.ExpireDate < 0 || in.UsageLimit < 0 || len(in.Title) > 64 {
+	if in.ExpireDate < 0 || in.UsageLimit < 0 || utf8.RuneCountInString(in.Title) > 64 {
 		return nil, mtproto.ErrInputRequestInvalid
 	}
 	m, err := c.loadMutableChannel(in.ChannelId, in.AdminId)
@@ -40,7 +42,7 @@ func (c *ChannelCore) ChannelExportChatInvite(in *channelpb.TLChannelExportChatI
 	}
 	err = c.execTx(nil, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
 		if in.LegacyRevokePermanent {
-			if _, err2 := c.svcCtx.Dao.ChannelInvitesDAO.RevokePermanentTx(tx, in.ChannelId, now); err2 != nil {
+			if _, err2 := c.svcCtx.Dao.ChannelInvitesDAO.RevokePermanentTx(tx, in.ChannelId); err2 != nil {
 				result.Err = err2
 				return
 			}
