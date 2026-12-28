@@ -36,7 +36,7 @@ func (c *MessageCore) MessageGetUnreadMentionsCount(in *message.TLMessageGetUnre
 			})
 	case mtproto.PEER_CHANNEL:
 		minId := c.channelMinId(in.UserId, in.PeerId, 0)
-		cnt, err := c.svcCtx.Dao.ChannelStore.CountMentions(c.ctx, in.PeerId, minId)
+		cnt, err := c.svcCtx.Dao.ChannelStore.CountMentions(c.ctx, in.PeerId, in.UserId, minId)
 		if err != nil {
 			c.Logger.Errorf("message.getUnreadMentionsCount - error: %v", err)
 			return nil, err

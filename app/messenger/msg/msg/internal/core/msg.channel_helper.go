@@ -1,7 +1,6 @@
 package core
 
 import (
-	"fmt"
 	gosync "sync"
 	"time"
 
@@ -82,7 +81,12 @@ func (c *MsgCore) channelUsers(selfId int64, msg *mtproto.Message) []*mtproto.Us
 	return users.GetUserListByIdList(selfId, idHelper.UserIdList...)
 }
 
-var channelDialogLocks gosync.Map
+var channelDialogLocks [256]gosync.Mutex
+
+func channelDialogLock(userId, channelId int64) *gosync.Mutex {
+	idx := (uint64(userId)*1099511628211 ^ uint64(channelId)) % uint64(len(channelDialogLocks))
+	return &channelDialogLocks[idx]
+}
 
 func (c *MsgCore) updateChannelDialog(
 	userId, channelId int64,
@@ -92,9 +96,7 @@ func (c *MsgCore) updateChannelDialog(
 	mentioned bool,
 	markRead bool,
 ) {
-	lockKey := fmt.Sprintf("%d:%d", userId, channelId)
-	lockValue, _ := channelDialogLocks.LoadOrStore(lockKey, &gosync.Mutex{})
-	lock := lockValue.(*gosync.Mutex)
+	lock := channelDialogLock(userId, channelId)
 	lock.Lock()
 	defer lock.Unlock()
 

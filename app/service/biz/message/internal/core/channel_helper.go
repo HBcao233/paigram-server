@@ -25,6 +25,7 @@ func (c *MessageCore) makeChannelMessageBoxList(userId int64, rows []channelmsg.
 	channelId := rows[0].ChannelId
 	readSet, err := c.svcCtx.Dao.ChannelStore.SelectReadContentIDs(c.ctx, channelId, userId, ids)
 	if err != nil {
+		c.Logger.Errorf("message.makeChannelMessageBoxList - SelectReadContentIDs(%d) error: %v", channelId, err)
 		readSet = nil
 	}
 	for i := range rows {

@@ -20,7 +20,9 @@ package core
 
 import (
 	"github.com/teamgram/proto/mtproto"
+	msgpb "github.com/teamgram/teamgram-server/app/messenger/msg/msg/msg"
 	"github.com/teamgram/teamgram-server/app/service/biz/dialog/dialog"
+	messagepb "github.com/teamgram/teamgram-server/app/service/biz/message/message"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
@@ -32,6 +34,48 @@ func (c *MessagesCore) MessagesReadMentions(in *mtproto.TLMessagesReadMentions) 
 	if peer.IsChannel() {
 		if _, err := c.loadParticipantChannel(peer.PeerId); err != nil {
 			return nil, err
+		}
+		offsetId := int32(0)
+		for {
+			mentions, err := c.svcCtx.Dao.MessageClient.MessageGetUnreadMentions(c.ctx, &messagepb.TLMessageGetUnreadMentions{
+				UserId:    c.MD.UserId,
+				PeerType:  mtproto.PEER_CHANNEL,
+				PeerId:    peer.PeerId,
+				OffsetId:  offsetId,
+				AddOffset: 0,
+				Limit:     100,
+				MinId:     0,
+				MaxInt:    0,
+			})
+			if err != nil || mentions == nil || len(mentions.Datas) == 0 {
+				break
+			}
+			contents := make([]*msgpb.ContentMessage, 0, len(mentions.Datas))
+			minId := int32(0)
+			for _, box := range mentions.Datas {
+				if box == nil || box.MessageId <= 0 {
+					continue
+				}
+				if minId == 0 || box.MessageId < minId {
+					minId = box.MessageId
+				}
+				contents = append(contents, &msgpb.ContentMessage{Id: box.MessageId, Mentioned: true})
+			}
+			if len(contents) > 0 {
+				if _, err = c.svcCtx.Dao.MsgClient.MsgReadMessageContents(c.ctx, &msgpb.TLMsgReadMessageContents{
+					UserId:    c.MD.UserId,
+					AuthKeyId: c.MD.PermAuthKeyId,
+					PeerType:  mtproto.PEER_CHANNEL,
+					PeerId:    peer.PeerId,
+					Id:        contents,
+				}); err != nil {
+					return nil, err
+				}
+			}
+			if minId <= 1 {
+				break
+			}
+			offsetId = minId
 		}
 		dlg, _ := c.svcCtx.Dao.DialogClient.DialogGetDialogById(c.ctx, &dialog.TLDialogGetDialogById{
 			UserId:   c.MD.UserId,

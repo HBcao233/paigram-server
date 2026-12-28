@@ -40,7 +40,7 @@ func TestBuildChatMigrationBundleOrderAndMapping(t *testing.T) {
 		t.Fatalf("unmarshal first message data: %v", err)
 	}
 	if firstMsg.GetId() != 1 || firstMsg.GetMessage() != "b" {
-		t.Fatalf("unexpected rewritten first message: %+v", firstMsg)
+		t.Fatalf("unexpected rewritten first message: id=%d message=%q", firstMsg.GetId(), firstMsg.GetMessage())
 	}
 	if !bundle.messages[0].do.Mentioned {
 		t.Fatal("mentioned should be OR-ed across user copies")

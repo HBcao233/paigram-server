@@ -34,6 +34,8 @@ type MessageDO struct {
 
 const messageFields = "channel_id, id, pts, sender_user_id, ifnull(message_data, '') as message_data, mentioned, pinned, replies, reactions, date2, ttl_period, deleted"
 
+const messageFieldsM = "m.channel_id, m.id, m.pts, m.sender_user_id, ifnull(m.message_data, '') as message_data, m.mentioned, m.pinned, m.replies, m.reactions, m.date2, m.ttl_period, m.deleted"
+
 type Store struct {
 	db *sqlx.DB
 }
@@ -439,17 +441,31 @@ func (s *Store) MaxActiveMessageID(ctx context.Context, channelId int64) (int32,
 
 // MarkContentsRead 记录某个用户在频道中已读某条消息的媒体/内容。
 func (s *Store) MarkContentsRead(ctx context.Context, channelId, userId int64, ids []int32) error {
-	for _, id := range ids {
-		if id <= 0 {
-			continue
-		}
-		if _, err := s.db.Exec(ctx,
-			"insert ignore into channel_read_contents(channel_id, user_id, message_id) values (?, ?, ?)",
-			channelId, userId, id); err != nil {
-			return err
-		}
+	return s.markReadIDs(ctx, "channel_read_contents", channelId, userId, ids)
+}
+
+// MarkMentionsRead 记录某个用户在频道中已读的提及消息。
+func (s *Store) MarkMentionsRead(ctx context.Context, channelId, userId int64, ids []int32) error {
+	return s.markReadIDs(ctx, "channel_read_mentions", channelId, userId, ids)
+}
+
+func (s *Store) markReadIDs(ctx context.Context, table string, channelId, userId int64, ids []int32) error {
+	if len(ids) == 0 {
+		return nil
 	}
-	return nil
+	query := "insert ignore into " + table + "(channel_id, user_id, message_id) values (?, ?, ?)"
+	tR := sqlx.TxWrapper(ctx, s.db, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
+		for _, id := range ids {
+			if id <= 0 {
+				continue
+			}
+			if _, err := tx.Exec(query, channelId, userId, id); err != nil {
+				result.Err = err
+				return
+			}
+		}
+	})
+	return tR.Err
 }
 
 // SelectReadContentIDs 查询某个用户在指定消息集合中已读的内容 ID。
@@ -469,7 +485,7 @@ func (s *Store) SelectReadContentIDs(ctx context.Context, channelId, userId int6
 	return res, nil
 }
 
-func (s *Store) MentionedUnread(ctx context.Context, channelId int64, minId, offsetId, maxId, limit int32, forward bool) ([]MessageDO, error) {
+func (s *Store) MentionedUnread(ctx context.Context, channelId, userId int64, minId, offsetId, maxId, limit int32, forward bool) ([]MessageDO, error) {
 	if limit <= 0 {
 		return []MessageDO{}, nil
 	}
@@ -479,16 +495,21 @@ func (s *Store) MentionedUnread(ctx context.Context, channelId int64, minId, off
 		order = "asc"
 		op = ">="
 	}
-	query := fmt.Sprintf("select %s from channel_messages where channel_id = ? and deleted = 0 and mentioned = 1 and id %s ? and id > ? and (? = 0 or id <= ?) order by id %s limit ?",
-		messageFields, op, order)
+	query := fmt.Sprintf("select %s from channel_messages m where m.channel_id = ? and m.deleted = 0 and m.mentioned = 1 and m.id %s ? and m.id > ? and (? = 0 or m.id <= ?) and not exists (select 1 from channel_read_mentions r where r.channel_id = m.channel_id and r.user_id = ? and r.message_id = m.id) order by m.id %s limit ?",
+		messageFieldsM, op, order)
 	var rows []MessageDO
-	if err := s.db.QueryRowsPartial(ctx, &rows, query, channelId, offsetId, minId, maxId, maxId, limit); err != nil {
+	if err := s.db.QueryRowsPartial(ctx, &rows, query, channelId, offsetId, minId, maxId, maxId, userId, limit); err != nil {
 		return nil, err
 	}
 	if rows == nil {
 		rows = []MessageDO{}
 	}
 	return rows, nil
+}
+
+func escapeLike(s string) string {
+	replacer := strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_")
+	return replacer.Replace(s)
 }
 
 func (s *Store) SearchText(ctx context.Context, channelId int64, minId int32, offsetId int32, q string, limit int32) ([]MessageDO, error) {
@@ -498,9 +519,9 @@ func (s *Store) SearchText(ctx context.Context, channelId int64, minId int32, of
 	if offsetId <= 0 {
 		offsetId = 1<<31 - 1
 	}
-	query := "select " + messageFields + ` from channel_messages where channel_id = ? and deleted = 0 and id < ? and id > ? and json_unquote(json_extract(message_data, '$.message')) like ? order by id desc limit ?`
+	query := "select " + messageFields + ` from channel_messages where channel_id = ? and deleted = 0 and id < ? and id > ? and json_unquote(json_extract(message_data, '$.message')) like ? escape '\\' order by id desc limit ?`
 	var rows []MessageDO
-	if err := s.db.QueryRowsPartial(ctx, &rows, query, channelId, offsetId, minId, "%"+q+"%", limit); err != nil {
+	if err := s.db.QueryRowsPartial(ctx, &rows, query, channelId, offsetId, minId, "%"+escapeLike(q)+"%", limit); err != nil {
 		return nil, err
 	}
 	if rows == nil {
@@ -543,8 +564,8 @@ func (s *Store) SearchBySender(ctx context.Context, channelId int64, minId, offs
 	query := "select " + messageFields + " from channel_messages where channel_id = ? and deleted = 0 and id < ? and id > ? and sender_user_id = ?"
 	args := []interface{}{channelId, offsetId, minId, senderId}
 	if q != "" {
-		query += " and json_unquote(json_extract(message_data, '$.message')) like ?"
-		args = append(args, "%"+q+"%")
+		query += " and json_unquote(json_extract(message_data, '$.message')) like ? escape '\\'"
+		args = append(args, "%"+escapeLike(q)+"%")
 	}
 	if minDate > 0 {
 		query += " and date2 >= ?"
@@ -574,8 +595,8 @@ func (s *Store) CountBySender(ctx context.Context, channelId int64, minId int32,
 	query := "select count(*) as count from channel_messages where channel_id = ? and deleted = 0 and id > ? and sender_user_id = ?"
 	args := []interface{}{channelId, minId, senderId}
 	if q != "" {
-		query += " and json_unquote(json_extract(message_data, '$.message')) like ?"
-		args = append(args, "%"+q+"%")
+		query += " and json_unquote(json_extract(message_data, '$.message')) like ? escape '\\'"
+		args = append(args, "%"+escapeLike(q)+"%")
 	}
 	if minDate > 0 {
 		query += " and date2 >= ?"
@@ -611,14 +632,14 @@ func (s *Store) CountMessages(ctx context.Context, channelId int64, minId int32,
 	return r.Count, nil
 }
 
-func (s *Store) CountMentions(ctx context.Context, channelId int64, minId int32) (int32, error) {
+func (s *Store) CountMentions(ctx context.Context, channelId, userId int64, minId int32) (int32, error) {
 	type row struct {
 		Count int32 `db:"count"`
 	}
 	r := &row{}
 	if err := s.db.QueryRowPartial(ctx, r,
-		"select count(*) as count from channel_messages where channel_id = ? and deleted = 0 and mentioned = 1 and id > ?",
-		channelId, minId); err != nil {
+		"select count(*) as count from channel_messages m where m.channel_id = ? and m.deleted = 0 and m.mentioned = 1 and m.id > ? and not exists (select 1 from channel_read_mentions r where r.channel_id = m.channel_id and r.user_id = ? and r.message_id = m.id)",
+		channelId, minId, userId); err != nil {
 		return 0, err
 	}
 	return r.Count, nil
@@ -767,7 +788,8 @@ func MessageMentionsUser(msg *mtproto.Message, userId int64) bool {
 		return false
 	}
 	for _, entity := range msg.GetEntities() {
-		if entity.GetPredicateName() == "messageEntityMentionName" && entity.UserId_INT64 == userId {
+		if (entity.GetPredicateName() == "messageEntityMention" || entity.GetPredicateName() == "messageEntityMentionName") &&
+			entity.UserId_INT64 == userId {
 			return true
 		}
 	}

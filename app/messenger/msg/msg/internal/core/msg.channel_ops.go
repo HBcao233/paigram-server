@@ -293,16 +293,11 @@ func (c *MsgCore) deleteChannelMessages(in *msg.TLMsgDeleteMessages) (*mtproto.M
 	if err != nil {
 		return nil, err
 	}
-	// 更新所有成员会话的 top_message 到当前未删除的最大消息。
-	topId, _ := c.svcCtx.Dao.ChannelStore.MaxActiveMessageID(c.ctx, in.PeerId)
-	var date2 int64
-	if topId > 0 {
-		if row, _ := c.svcCtx.Dao.ChannelStore.SelectByID(c.ctx, in.PeerId, topId); row != nil {
-			date2 = row.Date2
-		}
-	}
+	// 更新所有成员会话的 top_message / pinned_msg_id 到当前未删除状态。
+	topId, date2, pinnedId := c.channelTopState(in.PeerId)
 	for _, userId := range c.channelRecipientIDs(m) {
 		c.updateChannelDialog(userId, in.PeerId, topId, date2, 0, false, false)
+		c.updateChannelDialogPinned(userId, in.PeerId, pinnedId)
 	}
 	updateDelete := mtproto.MakeTLUpdateDeleteChannelMessages(&mtproto.Update{
 		ChannelId: in.PeerId,
@@ -511,6 +506,11 @@ func (c *MsgCore) deleteChannelHistory(in *msg.TLMsgDeleteHistory) (*mtproto.Mes
 		if err != nil {
 			return nil, err
 		}
+		topId, date2, pinnedId := c.channelTopState(in.PeerId)
+		for _, userId := range c.channelRecipientIDs(m) {
+			c.updateChannelDialog(userId, in.PeerId, topId, date2, 0, false, topId == 0)
+			c.updateChannelDialogPinned(userId, in.PeerId, pinnedId)
+		}
 		if len(ids) > 0 {
 			update := mtproto.MakeTLUpdateDeleteChannelMessages(&mtproto.Update{
 				ChannelId: in.PeerId,
@@ -553,6 +553,7 @@ func (c *MsgCore) readChannelMessageContents(in *msg.TLMsgReadMessageContents) (
 	}
 
 	ids := make([]int32, 0, len(in.Id))
+	mentionIds := make([]int32, 0, len(in.Id))
 	mentionedRead := false
 	for _, content := range in.Id {
 		if content == nil || content.Id <= 0 {
@@ -561,10 +562,18 @@ func (c *MsgCore) readChannelMessageContents(in *msg.TLMsgReadMessageContents) (
 		ids = append(ids, content.Id)
 		if content.Mentioned {
 			mentionedRead = true
+			mentionIds = append(mentionIds, content.Id)
 		}
 	}
 	// 按用户记录已读内容，避免一个用户读取后影响其他成员的 media_unread 状态。
-	_ = c.svcCtx.Dao.ChannelStore.MarkContentsRead(c.ctx, in.PeerId, in.UserId, ids)
+	if err = c.svcCtx.Dao.ChannelStore.MarkContentsRead(c.ctx, in.PeerId, in.UserId, ids); err != nil {
+		c.Logger.Errorf("msg.readChannelMessageContents - MarkContentsRead error: %v", err)
+		return nil, err
+	}
+	if err = c.svcCtx.Dao.ChannelStore.MarkMentionsRead(c.ctx, in.PeerId, in.UserId, mentionIds); err != nil {
+		c.Logger.Errorf("msg.readChannelMessageContents - MarkMentionsRead error: %v", err)
+		return nil, err
+	}
 
 	pts, _ := c.svcCtx.Dao.ChannelStore.SelectPts(c.ctx, in.PeerId)
 	if len(ids) == 0 {
@@ -604,6 +613,28 @@ func (c *MsgCore) readChannelMessageContents(in *msg.TLMsgReadMessageContents) (
 		Pts:      pts,
 		PtsCount: 0,
 	}).To_Messages_AffectedMessages(), nil
+}
+
+func (c *MsgCore) channelTopState(channelId int64) (topId int32, date2 int64, pinnedId int32) {
+	topId, _ = c.svcCtx.Dao.ChannelStore.MaxActiveMessageID(c.ctx, channelId)
+	if topId > 0 {
+		if row, _ := c.svcCtx.Dao.ChannelStore.SelectByID(c.ctx, channelId, topId); row != nil {
+			date2 = row.Date2
+		}
+	}
+	if ids, _ := c.svcCtx.Dao.ChannelStore.SelectLastTwoPinnedIDs(c.ctx, channelId); len(ids) > 0 {
+		pinnedId = ids[0]
+	}
+	return
+}
+
+func (c *MsgCore) updateChannelDialogPinned(userId, channelId int64, pinnedId int32) {
+	_, _ = c.svcCtx.Dao.DialogClient.DialogInsertOrUpdateDialog(c.ctx, &dialog.TLDialogInsertOrUpdateDialog{
+		UserId:      userId,
+		PeerType:    mtproto.PEER_CHANNEL,
+		PeerId:      channelId,
+		PinnedMsgId: wrapperspb.Int32(pinnedId),
+	})
 }
 
 func (c *MsgCore) canPinChannelMessages(m *channelpb.MutableChannel, userId int64) bool {

@@ -161,19 +161,48 @@ func (d *Dao) GetOffsetIdBackwardUnreadMentions(ctx context.Context, userId int6
 		_ = rList
 	case mtproto.PEER_CHANNEL:
 		minId = d.channelHistoryMinId(ctx, userId, peer.PeerId, minId)
-		rows, err := d.ChannelStore.MentionedUnread(ctx, peer.PeerId, minId, offsetId, maxId, limit, false)
+		messages = d.getChannelUnreadMentions(ctx, userId, peer.PeerId, minId, offsetId, maxId, limit, false)
+	}
+	return
+}
+
+func (d *Dao) getChannelUnreadMentions(ctx context.Context, userId, channelId int64, minId, offsetId, maxId, limit int32, forward bool) []*mtproto.MessageBox {
+	if limit <= 0 {
+		return nil
+	}
+	messages := make([]*mtproto.MessageBox, 0, limit)
+	cursor := offsetId
+	for int32(len(messages)) < limit {
+		remaining := limit - int32(len(messages))
+		rows, err := d.ChannelStore.MentionedUnread(ctx, channelId, userId, minId, cursor, maxId, remaining, forward)
 		if err != nil {
-			logChannelError(ctx, "GetOffsetIdBackwardUnreadMentions", peer.PeerId, err)
+			logChannelError(ctx, "MentionedUnread", channelId, err)
+			break
+		}
+		if len(rows) == 0 {
+			break
 		}
 		for i := range rows {
 			msg := channelmsg.UnmarshalMessage(rows[i].MessageData)
 			if !channelmsg.MessageMentionsUser(msg, userId) {
 				continue
 			}
-			messages = append(messages, d.channelMessageBox(ctx, userId, peer.PeerId, &rows[i], nil))
+			messages = append(messages, d.channelMessageBox(ctx, userId, channelId, &rows[i], nil))
+			if int32(len(messages)) >= limit {
+				break
+			}
+		}
+		lastId := rows[len(rows)-1].Id
+		if forward {
+			cursor = lastId + 1
+		} else {
+			cursor = lastId
+		}
+		if len(rows) < int(remaining) {
+			break
 		}
 	}
-	return
+	return messages
 }
 
 func (d *Dao) GetOffsetIdForwardUnreadMentions(ctx context.Context, userId int64, peer *mtproto.PeerUtil, offsetId, minId, maxId, limit int32) (messages []*mtproto.MessageBox) {
@@ -196,17 +225,7 @@ func (d *Dao) GetOffsetIdForwardUnreadMentions(ctx context.Context, userId int64
 		_ = rList
 	case mtproto.PEER_CHANNEL:
 		minId = d.channelHistoryMinId(ctx, userId, peer.PeerId, minId)
-		rows, err := d.ChannelStore.MentionedUnread(ctx, peer.PeerId, minId, offsetId, maxId, limit, true)
-		if err != nil {
-			logChannelError(ctx, "GetOffsetIdForwardUnreadMentions", peer.PeerId, err)
-		}
-		for i := range rows {
-			msg := channelmsg.UnmarshalMessage(rows[i].MessageData)
-			if !channelmsg.MessageMentionsUser(msg, userId) {
-				continue
-			}
-			messages = append(messages, d.channelMessageBox(ctx, userId, peer.PeerId, &rows[i], nil))
-		}
+		messages = d.getChannelUnreadMentions(ctx, userId, peer.PeerId, minId, offsetId, maxId, limit, true)
 	}
 	return
 }
