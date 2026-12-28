@@ -74,4 +74,3 @@ func (c *ChannelCore) ChannelGetExportedChatInvites(in *chatpb.TLChatGetExported
 		Datas: rInvites,
 	}, nil
 }
-
