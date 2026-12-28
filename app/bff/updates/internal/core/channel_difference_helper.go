@@ -198,7 +198,9 @@ func (c *UpdatesCore) loadChannelDifferenceTooLong(
 				PeerType: mtproto.PEER_CHANNEL,
 				PeerId:   channelId,
 			})
-			if err == nil && ext != nil && ext.GetDialog() != nil {
+			if err != nil {
+				c.Logger.Errorf("loadChannelDifferenceTooLong - get dialog(%d, %d) error: %v", selfId, channelId, err)
+			} else if ext != nil && ext.GetDialog() != nil {
 				dialog = ext.GetDialog()
 			}
 		}
@@ -209,7 +211,9 @@ func (c *UpdatesCore) loadChannelDifferenceTooLong(
 				PeerId:   channelId,
 				Limit:    channelDifferenceTooLongMessageLimit,
 			})
-			if err == nil && boxes != nil {
+			if err != nil {
+				c.Logger.Errorf("loadChannelDifferenceTooLong - get history(%d, %d) error: %v", selfId, channelId, err)
+			} else if boxes != nil {
 				boxes.Visit(selfId, func(list []*mtproto.Message) {
 					messages = list
 				}, nil, nil, nil)

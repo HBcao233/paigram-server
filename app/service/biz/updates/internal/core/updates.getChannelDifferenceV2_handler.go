@@ -100,19 +100,13 @@ func (c *UpdatesCore) UpdatesGetChannelDifferenceV2(in *updates.TLUpdatesGetChan
 	if in.UserId <= 0 {
 		return nil, mtproto.ErrInputRequestInvalid
 	}
-	ok, err := c.svcCtx.Dao.ChannelStore.IsActiveChannelParticipant(c.ctx, in.ChannelId, in.UserId)
+	currentPts, ok, err := c.svcCtx.Dao.ChannelStore.SelectActiveChannelPts(c.ctx, in.ChannelId, in.UserId)
 	if err != nil {
-		c.Logger.Errorf("updates.getChannelDifferenceV2 - check participant(%d, %d) error: %v", in.ChannelId, in.UserId, err)
+		c.Logger.Errorf("updates.getChannelDifferenceV2 - select channel pts(%d, %d) error: %v", in.ChannelId, in.UserId, err)
 		return nil, err
 	}
 	if !ok {
 		return nil, mtproto.ErrChannelPrivate
-	}
-
-	currentPts, err := c.svcCtx.Dao.ChannelStore.SelectPts(c.ctx, in.ChannelId)
-	if err != nil {
-		c.Logger.Errorf("updates.getChannelDifferenceV2 - select pts(%d) error: %v", in.ChannelId, err)
-		return nil, err
 	}
 
 	limit := int(in.Limit)

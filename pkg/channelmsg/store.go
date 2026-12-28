@@ -95,6 +95,23 @@ func (s *Store) SelectPts(ctx context.Context, channelId int64) (int32, error) {
 	return r.Pts, nil
 }
 
+// SelectActiveChannelPts 在一次查询中同时返回频道当前 pts 与用户是否仍为有效成员。
+func (s *Store) SelectActiveChannelPts(ctx context.Context, channelId, userId int64) (int32, bool, error) {
+	type row struct {
+		Pts    int32 `db:"pts"`
+		Active int32 `db:"active"`
+	}
+	r := &row{}
+	query := "select ifnull(cp.pts, 0) as pts, case when exists(select 1 from channel_participants p where p.channel_id = c.id and p.user_id = ? and p.state = 0) then 1 else 0 end as active from channels c left join channel_pts cp on cp.channel_id = c.id where c.id = ? and c.deactivated = 0"
+	if err := s.db.QueryRowPartial(ctx, r, query, userId, channelId); err != nil {
+		if errors.Is(err, sqlx.ErrNotFound) {
+			return 0, false, nil
+		}
+		return 0, false, err
+	}
+	return r.Pts, r.Active > 0, nil
+}
+
 func (s *Store) SelectPtsTx(tx *sqlx.Tx, channelId int64) (int32, error) {
 	type row struct {
 		Pts int32 `db:"pts"`
@@ -239,18 +256,6 @@ func (s *Store) SelectPtsUpdatesByPtsRange(ctx context.Context, channelId int64,
 		rows = []PtsUpdateDO{}
 	}
 	return rows, nil
-}
-
-func (s *Store) IsActiveChannelParticipant(ctx context.Context, channelId, userId int64) (bool, error) {
-	type row struct {
-		Count int32 `db:"count"`
-	}
-	r := &row{}
-	query := "select count(*) as count from channel_participants p join channels c on c.id = p.channel_id where p.channel_id = ? and p.user_id = ? and p.state = 0 and c.deactivated = 0"
-	if err := s.db.QueryRowPartial(ctx, r, query, channelId, userId); err != nil {
-		return false, err
-	}
-	return r.Count > 0, nil
 }
 
 func (s *Store) SelectFirstPtsUpdate(ctx context.Context, channelId int64) (*PtsUpdateDO, error) {
