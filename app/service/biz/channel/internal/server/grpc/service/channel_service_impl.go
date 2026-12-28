@@ -6,6 +6,7 @@ import (
 	"github.com/teamgram/proto/mtproto"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
 	"github.com/teamgram/teamgram-server/app/service/biz/channel/internal/core"
+	chatpb "github.com/teamgram/teamgram-server/app/service/biz/chat/chat"
 )
 
 func (s *Service) ChannelGetMutableChannel(ctx context.Context, request *channelpb.TLChannelGetMutableChannel) (*channelpb.MutableChannel, error) {
@@ -106,4 +107,14 @@ func (s *Service) ChannelImportChatInvite(ctx context.Context, request *channelp
 func (s *Service) ChannelExportChatInvite(ctx context.Context, request *channelpb.TLChannelExportChatInvite) (*mtproto.ExportedChatInvite, error) {
 	c := core.New(ctx, s.svcCtx)
 	return c.ChannelExportChatInvite(request)
+}
+
+func (s *Service) ChannelGetExportedChatInvites(ctx context.Context, request *chatpb.TLChatGetExportedChatInvites) (*chatpb.Vector_ExportedChatInvite, error) {
+	c := core.New(ctx, s.svcCtx)
+	return c.ChannelGetExportedChatInvites(request)
+}
+
+func (s *Service) ChannelGetAdminsWithInvites(ctx context.Context, request *chatpb.TLChatGetAdminsWithInvites) (*chatpb.Vector_ChatAdminWithInvites, error) {
+	c := core.New(ctx, s.svcCtx)
+	return c.ChannelGetAdminsWithInvites(request)
 }

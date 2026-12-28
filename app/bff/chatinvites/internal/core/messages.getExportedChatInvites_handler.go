@@ -33,23 +33,31 @@ func (c *ChatInvitesCore) MessagesGetExportedChatInvites(in *mtproto.TLMessagesG
 		// limit   = in.GetLimit()
 	)
 
-	if !peer.IsChat() {
-		err := mtproto.ErrPeerIdInvalid
-		c.Logger.Errorf("messages.getExportedChatInvites - error: ", err)
-		return nil, err
-	}
+	var (
+		rInvites *chatpb.Vector_ExportedChatInvite
+		err      error
+	)
 
-	// TODO: check adminId
-	rInvites, err := c.svcCtx.Dao.ChatClient.ChatGetExportedChatInvites(c.ctx, &chatpb.TLChatGetExportedChatInvites{
+	req := &chatpb.TLChatGetExportedChatInvites{
 		ChatId:     peer.PeerId,
 		AdminId:    adminId.PeerId,
 		Revoked:    in.Revoked,
 		OffsetDate: in.OffsetDate,
 		OffsetLink: in.OffsetLink,
 		Limit:      in.GetLimit(),
-	})
+	}
+
+	// TODO: check adminId
+	switch {
+	case peer.IsChat():
+		rInvites, err = c.svcCtx.Dao.ChatClient.ChatGetExportedChatInvites(c.ctx, req)
+	case peer.IsChannel():
+		rInvites, err = c.svcCtx.Dao.ChannelClient.ChannelGetExportedChatInvites(c.ctx, req)
+	default:
+		err = mtproto.ErrPeerIdInvalid
+	}
 	if err != nil {
-		c.Logger.Errorf("messages.getExportedChatInvites - error: ", err)
+		c.Logger.Errorf("messages.getExportedChatInvites - error: %v", err)
 		return nil, err
 	}
 

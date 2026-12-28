@@ -5,6 +5,7 @@ package channel;
 import "schema.tl.core_types.proto";
 import "schema.tl.transport.proto";
 import "schema.tl.sync.proto";
+import "app/service/biz/chat/chat/chat.tl.proto";
 
 option go_package = "github.com/teamgram/teamgram-server/app/service/biz/channel/channel";
 
@@ -208,4 +209,6 @@ service RPCChannel {
   rpc channel_checkChatInvite(TL_channel_checkChatInvite) returns (mtproto.ChatInvite) {}
   rpc channel_importChatInvite(TL_channel_importChatInvite) returns (MutableChannel) {}
   rpc channel_exportChatInvite(TL_channel_exportChatInvite) returns (mtproto.ExportedChatInvite) {}
+  rpc channel_getExportedChatInvites(chat.TL_chat_getExportedChatInvites) returns (chat.Vector_ExportedChatInvite) {}
+  rpc channel_getAdminsWithInvites(chat.TL_chat_getAdminsWithInvites) returns (chat.Vector_ChatAdminWithInvites) {}
 }

@@ -65,6 +65,14 @@ func (dao *ChannelInvitesDAO) SelectListByChannel(ctx context.Context, channelId
 	return rList, nil
 }
 
+func (dao *ChannelInvitesDAO) SelectListByAdminId(ctx context.Context, channelId, adminId int64) (rList []dataobject.ChannelInvitesDO, err error) {
+	query := "select " + channelInviteFields + " from channel_invites where channel_id = ? and admin_id = ?"
+	if err := dao.db.QueryRowsPartial(ctx, &rList, query, channelId, adminId); err != nil {
+		return nil, err
+	}
+	return rList, nil
+}
+
 func (dao *ChannelInvitesDAO) IncrementUsage2Tx(tx *sqlx.Tx, link string, now int64) (rowsAffected int64, err error) {
 	query := "update channel_invites set usage2 = usage2 + 1 where link = ? and revoked = 0 and (start_date = 0 or start_date <= ?) and (expire_date = 0 or expire_date >= ?) and (usage_limit = 0 or usage2 < usage_limit)"
 	r, err := tx.Exec(query, link, now, now)

@@ -31,16 +31,24 @@ func (c *ChatInvitesCore) MessagesGetAdminsWithInvites(in *mtproto.TLMessagesGet
 		peer = mtproto.FromInputPeer2(c.MD.UserId, in.Peer)
 	)
 
-	if !peer.IsChat() {
-		err := mtproto.ErrPeerIdInvalid
-		c.Logger.Errorf("messages.getAdminsWithInvites - error: ", err)
-		return nil, err
-	}
+	var (
+		rAdmins *chatpb.Vector_ChatAdminWithInvites
+		err     error
+	)
 
-	rAdmins, err := c.svcCtx.Dao.ChatClient.ChatGetAdminsWithInvites(c.ctx, &chatpb.TLChatGetAdminsWithInvites{
+	req := &chatpb.TLChatGetAdminsWithInvites{
 		SelfId: c.MD.UserId,
 		ChatId: peer.PeerId,
-	})
+	}
+
+	switch {
+	case peer.IsChat():
+		rAdmins, err = c.svcCtx.Dao.ChatClient.ChatGetAdminsWithInvites(c.ctx, req)
+	case peer.IsChannel():
+		rAdmins, err = c.svcCtx.Dao.ChannelClient.ChannelGetAdminsWithInvites(c.ctx, req)
+	default:
+		err = mtproto.ErrPeerIdInvalid
+	}
 	if err != nil {
 		c.Logger.Errorf("messages.getAdminsWithInvites - error: %v", err)
 		return nil, err

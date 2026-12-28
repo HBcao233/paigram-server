@@ -7,6 +7,7 @@ import (
 	context "context"
 
 	mtproto "github.com/teamgram/proto/mtproto"
+	chatpb "github.com/teamgram/teamgram-server/app/service/biz/chat/chat"
 	grpc "google.golang.org/grpc"
 )
 
@@ -31,6 +32,8 @@ const (
 	RPCChannel_ChannelCheckChatInvite_FullMethodName        = "/channel.RPCChannel/channel_checkChatInvite"
 	RPCChannel_ChannelImportChatInvite_FullMethodName       = "/channel.RPCChannel/channel_importChatInvite"
 	RPCChannel_ChannelExportChatInvite_FullMethodName       = "/channel.RPCChannel/channel_exportChatInvite"
+	RPCChannel_ChannelGetExportedChatInvites_FullMethodName = "/channel.RPCChannel/channel_getExportedChatInvites"
+	RPCChannel_ChannelGetAdminsWithInvites_FullMethodName   = "/channel.RPCChannel/channel_getAdminsWithInvites"
 )
 
 type RPCChannelClient interface {
@@ -54,6 +57,8 @@ type RPCChannelClient interface {
 	ChannelCheckChatInvite(ctx context.Context, in *TLChannelCheckChatInvite, opts ...grpc.CallOption) (*mtproto.ChatInvite, error)
 	ChannelImportChatInvite(ctx context.Context, in *TLChannelImportChatInvite, opts ...grpc.CallOption) (*MutableChannel, error)
 	ChannelExportChatInvite(ctx context.Context, in *TLChannelExportChatInvite, opts ...grpc.CallOption) (*mtproto.ExportedChatInvite, error)
+	ChannelGetExportedChatInvites(ctx context.Context, in *chatpb.TLChatGetExportedChatInvites, opts ...grpc.CallOption) (*chatpb.Vector_ExportedChatInvite, error)
+	ChannelGetAdminsWithInvites(ctx context.Context, in *chatpb.TLChatGetAdminsWithInvites, opts ...grpc.CallOption) (*chatpb.Vector_ChatAdminWithInvites, error)
 }
 
 type rPCChannelClient struct {
@@ -244,6 +249,24 @@ func (c *rPCChannelClient) ChannelExportChatInvite(ctx context.Context, in *TLCh
 	return out, nil
 }
 
+func (c *rPCChannelClient) ChannelGetExportedChatInvites(ctx context.Context, in *chatpb.TLChatGetExportedChatInvites, opts ...grpc.CallOption) (*chatpb.Vector_ExportedChatInvite, error) {
+	out := new(chatpb.Vector_ExportedChatInvite)
+	err := c.cc.Invoke(ctx, RPCChannel_ChannelGetExportedChatInvites_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *rPCChannelClient) ChannelGetAdminsWithInvites(ctx context.Context, in *chatpb.TLChatGetAdminsWithInvites, opts ...grpc.CallOption) (*chatpb.Vector_ChatAdminWithInvites, error) {
+	out := new(chatpb.Vector_ChatAdminWithInvites)
+	err := c.cc.Invoke(ctx, RPCChannel_ChannelGetAdminsWithInvites_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 type RPCChannelServer interface {
 	ChannelGetMutableChannel(context.Context, *TLChannelGetMutableChannel) (*MutableChannel, error)
 	ChannelGetChannelListByIdList(context.Context, *TLChannelGetChannelListByIdList) (*Vector_MutableChannel, error)
@@ -265,6 +288,8 @@ type RPCChannelServer interface {
 	ChannelCheckChatInvite(context.Context, *TLChannelCheckChatInvite) (*mtproto.ChatInvite, error)
 	ChannelImportChatInvite(context.Context, *TLChannelImportChatInvite) (*MutableChannel, error)
 	ChannelExportChatInvite(context.Context, *TLChannelExportChatInvite) (*mtproto.ExportedChatInvite, error)
+	ChannelGetExportedChatInvites(context.Context, *chatpb.TLChatGetExportedChatInvites) (*chatpb.Vector_ExportedChatInvite, error)
+	ChannelGetAdminsWithInvites(context.Context, *chatpb.TLChatGetAdminsWithInvites) (*chatpb.Vector_ChatAdminWithInvites, error)
 }
 
 type UnimplementedRPCChannelServer struct{}
@@ -327,6 +352,12 @@ func (UnimplementedRPCChannelServer) ChannelImportChatInvite(context.Context, *T
 	return nil, nil
 }
 func (UnimplementedRPCChannelServer) ChannelExportChatInvite(context.Context, *TLChannelExportChatInvite) (*mtproto.ExportedChatInvite, error) {
+	return nil, nil
+}
+func (UnimplementedRPCChannelServer) ChannelGetExportedChatInvites(context.Context, *chatpb.TLChatGetExportedChatInvites) (*chatpb.Vector_ExportedChatInvite, error) {
+	return nil, nil
+}
+func (UnimplementedRPCChannelServer) ChannelGetAdminsWithInvites(context.Context, *chatpb.TLChatGetAdminsWithInvites) (*chatpb.Vector_ChatAdminWithInvites, error) {
 	return nil, nil
 }
 
@@ -416,6 +447,12 @@ var RPCChannel_ServiceDesc = grpc.ServiceDesc{
 		}),
 		unaryChannelMethod("channel_exportChatInvite", func(s RPCChannelServer, ctx context.Context, in *TLChannelExportChatInvite) (*mtproto.ExportedChatInvite, error) {
 			return s.ChannelExportChatInvite(ctx, in)
+		}),
+		unaryChannelMethod("channel_getExportedChatInvites", func(s RPCChannelServer, ctx context.Context, in *chatpb.TLChatGetExportedChatInvites) (*chatpb.Vector_ExportedChatInvite, error) {
+			return s.ChannelGetExportedChatInvites(ctx, in)
+		}),
+		unaryChannelMethod("channel_getAdminsWithInvites", func(s RPCChannelServer, ctx context.Context, in *chatpb.TLChatGetAdminsWithInvites) (*chatpb.Vector_ChatAdminWithInvites, error) {
+			return s.ChannelGetAdminsWithInvites(ctx, in)
 		}),
 	},
 	Streams:  []grpc.StreamDesc{},

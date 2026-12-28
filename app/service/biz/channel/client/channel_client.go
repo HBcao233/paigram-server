@@ -6,6 +6,7 @@ import (
 	"github.com/teamgram/proto/mtproto"
 	"github.com/teamgram/proto/mtproto/rpc/metadata"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
+	chatpb "github.com/teamgram/teamgram-server/app/service/biz/chat/chat"
 	"github.com/zeromicro/go-zero/zrpc"
 )
 
@@ -32,6 +33,8 @@ type ChannelClient interface {
 	ChannelCheckChatInvite(ctx context.Context, in *channelpb.TLChannelCheckChatInvite) (*mtproto.ChatInvite, error)
 	ChannelImportChatInvite(ctx context.Context, in *channelpb.TLChannelImportChatInvite) (*channelpb.MutableChannel, error)
 	ChannelExportChatInvite(ctx context.Context, in *channelpb.TLChannelExportChatInvite) (*mtproto.ExportedChatInvite, error)
+	ChannelGetExportedChatInvites(ctx context.Context, in *chatpb.TLChatGetExportedChatInvites) (*chatpb.Vector_ExportedChatInvite, error)
+	ChannelGetAdminsWithInvites(ctx context.Context, in *chatpb.TLChatGetAdminsWithInvites) (*chatpb.Vector_ChatAdminWithInvites, error)
 }
 
 type defaultChannelClient struct {
@@ -127,4 +130,12 @@ func (m *defaultChannelClient) ChannelImportChatInvite(ctx context.Context, in *
 
 func (m *defaultChannelClient) ChannelExportChatInvite(ctx context.Context, in *channelpb.TLChannelExportChatInvite) (*mtproto.ExportedChatInvite, error) {
 	return channelpb.NewRPCChannelClient(m.cli.Conn()).ChannelExportChatInvite(m.withMetadata(ctx), in)
+}
+
+func (m *defaultChannelClient) ChannelGetExportedChatInvites(ctx context.Context, in *chatpb.TLChatGetExportedChatInvites) (*chatpb.Vector_ExportedChatInvite, error) {
+	return channelpb.NewRPCChannelClient(m.cli.Conn()).ChannelGetExportedChatInvites(m.withMetadata(ctx), in)
+}
+
+func (m *defaultChannelClient) ChannelGetAdminsWithInvites(ctx context.Context, in *chatpb.TLChatGetAdminsWithInvites) (*chatpb.Vector_ChatAdminWithInvites, error) {
+	return channelpb.NewRPCChannelClient(m.cli.Conn()).ChannelGetAdminsWithInvites(m.withMetadata(ctx), in)
 }
