@@ -447,7 +447,7 @@ func (c *MsgCore) readChannelHistory(in *msg.TLMsgReadHistoryV2) (*mtproto.Messa
 
 	minId, _ := c.svcCtx.Dao.ChannelStore.SelectAvailableMinID(c.ctx, in.PeerId, in.UserId)
 	remainingUnread, _ := c.svcCtx.Dao.ChannelStore.CountUnreadAfter(c.ctx, in.PeerId, in.UserId, minId, maxId)
-	remainingMentions, _ := c.svcCtx.Dao.ChannelStore.CountMentionsAfter(c.ctx, in.PeerId, minId, maxId)
+	remainingMentions, _ := c.svcCtx.Dao.ChannelStore.CountMentionsAfter(c.ctx, in.PeerId, in.UserId, minId, maxId)
 	var reactions int32
 	if dlg != nil && dlg.Dialog != nil {
 		reactions = dlg.Dialog.GetUnreadReactionsCount()

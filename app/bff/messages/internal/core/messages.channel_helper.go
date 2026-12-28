@@ -58,6 +58,9 @@ func (c *MessagesCore) getChannelMessageBoxById(channelId int64, id int32) (*mtp
 }
 
 func (c *MessagesCore) getChannelMessageBoxesByIds(channelId int64, ids []int32) ([]*mtproto.MessageBox, error) {
+	if _, err := c.loadParticipantChannel(channelId); err != nil {
+		return nil, err
+	}
 	boxes := make([]*mtproto.MessageBox, 0, len(ids))
 	seen := make(map[int32]struct{}, len(ids))
 	for _, id := range ids {
@@ -115,6 +118,9 @@ func (c *MessagesCore) resolveChannelMessageBoxes(ids []int32) map[int64][]*mtpr
 	}
 	res := make(map[int64][]*mtproto.MessageBox)
 	for _, channelId := range c.getUserChannelIDs() {
+		if _, err := c.loadParticipantChannel(channelId); err != nil {
+			continue
+		}
 		for id := range remaining {
 			box, err := c.getChannelMessageBoxById(channelId, id)
 			if err != nil || box == nil {

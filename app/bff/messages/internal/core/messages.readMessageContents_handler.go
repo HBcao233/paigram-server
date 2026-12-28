@@ -54,11 +54,11 @@ func (c *MessagesCore) MessagesReadMessageContents(in *mtproto.TLMessagesReadMes
 			ids := make([]int32, 0, len(boxes))
 			for _, box := range boxes {
 				contents = append(contents, &msgpb.ContentMessage{
-					Id:         box.MessageId,
-					SendUserId: box.SenderUserId,
-					Mentioned:  box.GetMessage().GetMentioned(),
+					Id:          box.MessageId,
+					SendUserId:  box.SenderUserId,
+					Mentioned:   box.GetMentioned(),
 					MediaUnread: box.GetMessage().GetMediaUnread(),
-					Reaction:   box.GetMessage().GetReactions() != nil,
+					Reaction:    box.GetMessage().GetReactions() != nil,
 				})
 				ids = append(ids, box.MessageId)
 			}

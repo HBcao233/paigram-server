@@ -54,7 +54,7 @@ func (s *Store) SelectAvailableMinID(ctx context.Context, channelId, userId int6
 	}
 	r := &row{}
 	err := s.db.QueryRowPartial(ctx, r,
-		"select available_min_id from channel_participants where channel_id = ? and user_id = ?",
+		"select available_min_id from channel_participants where channel_id = ? and user_id = ? and state = 0",
 		channelId, userId)
 	if err != nil {
 		if errors.Is(err, sqlx.ErrNotFound) {
@@ -299,10 +299,10 @@ func (s *Store) UpdateMessageData(ctx context.Context, channelId int64, id int32
 	return r.RowsAffected()
 }
 
-func (s *Store) UpdateMessageDataTx(tx *sqlx.Tx, channelId int64, id int32, messageData string) (int64, error) {
+func (s *Store) UpdateMessageDataTx(tx *sqlx.Tx, channelId int64, id int32, messageData string, mentioned bool) (int64, error) {
 	r, err := tx.Exec(
-		"update channel_messages set message_data = nullif(?, '') where channel_id = ? and id = ? and deleted = 0",
-		messageData, channelId, id)
+		"update channel_messages set message_data = nullif(?, ''), mentioned = ? where channel_id = ? and id = ? and deleted = 0",
+		messageData, mentioned, channelId, id)
 	if err != nil {
 		return 0, err
 	}
@@ -632,17 +632,41 @@ func (s *Store) CountMessages(ctx context.Context, channelId int64, minId int32,
 	return r.Count, nil
 }
 
+type mentionCandidateDO struct {
+	Id          int32  `db:"id"`
+	MessageData string `db:"message_data"`
+}
+
+func (s *Store) countMentionsForUser(ctx context.Context, channelId, userId int64, minId, afterId int32) (int32, error) {
+	floor := minId
+	if afterId > floor {
+		floor = afterId
+	}
+	const batchSize = 500
+	var count int32
+	query := "select m.id, ifnull(m.message_data, '') as message_data from channel_messages m where m.channel_id = ? and m.deleted = 0 and m.mentioned = 1 and m.id > ? and not exists (select 1 from channel_read_mentions r where r.channel_id = m.channel_id and r.user_id = ? and r.message_id = m.id) order by m.id asc limit ?"
+	for {
+		var rows []mentionCandidateDO
+		if err := s.db.QueryRowsPartial(ctx, &rows, query, channelId, floor, userId, batchSize); err != nil {
+			return 0, err
+		}
+		if len(rows) == 0 {
+			return count, nil
+		}
+		for i := range rows {
+			if MessageMentionsUser(UnmarshalMessage(rows[i].MessageData), userId) {
+				count++
+			}
+			floor = rows[i].Id
+		}
+		if len(rows) < batchSize {
+			return count, nil
+		}
+	}
+}
+
 func (s *Store) CountMentions(ctx context.Context, channelId, userId int64, minId int32) (int32, error) {
-	type row struct {
-		Count int32 `db:"count"`
-	}
-	r := &row{}
-	if err := s.db.QueryRowPartial(ctx, r,
-		"select count(*) as count from channel_messages m where m.channel_id = ? and m.deleted = 0 and m.mentioned = 1 and m.id > ? and not exists (select 1 from channel_read_mentions r where r.channel_id = m.channel_id and r.user_id = ? and r.message_id = m.id)",
-		channelId, minId, userId); err != nil {
-		return 0, err
-	}
-	return r.Count, nil
+	return s.countMentionsForUser(ctx, channelId, userId, minId, 0)
 }
 
 func (s *Store) CountUnreadAfter(ctx context.Context, channelId, userId int64, minId, maxId int32) (int32, error) {
@@ -658,17 +682,8 @@ func (s *Store) CountUnreadAfter(ctx context.Context, channelId, userId int64, m
 	return r.Count, nil
 }
 
-func (s *Store) CountMentionsAfter(ctx context.Context, channelId int64, minId, readMaxId int32) (int32, error) {
-	type row struct {
-		Count int32 `db:"count"`
-	}
-	r := &row{}
-	if err := s.db.QueryRowPartial(ctx, r,
-		"select count(*) as count from channel_messages where channel_id = ? and deleted = 0 and mentioned = 1 and id > ? and id > ?",
-		channelId, minId, readMaxId); err != nil {
-		return 0, err
-	}
-	return r.Count, nil
+func (s *Store) CountMentionsAfter(ctx context.Context, channelId, userId int64, minId, readMaxId int32) (int32, error) {
+	return s.countMentionsForUser(ctx, channelId, userId, minId, readMaxId)
 }
 
 func (s *Store) SelectActiveIDsUpTo(ctx context.Context, channelId int64, maxId int32) ([]int32, error) {

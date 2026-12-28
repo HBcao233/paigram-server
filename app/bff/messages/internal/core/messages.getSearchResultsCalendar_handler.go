@@ -99,9 +99,17 @@ func (c *MessagesCore) MessagesGetSearchResultsCalendar(in *mtproto.TLMessagesGe
 			Chats:    []*mtproto.Chat{},
 			Users:    []*mtproto.User{},
 		}).To_Messages_SearchResultsCalendar()
-		if len(boxes) > 0 {
-			rValues.MinDate = boxes[0].Message.GetDate()
-			rValues.MinMsgId = boxes[0].MessageId
+		for _, box := range boxes {
+			if box == nil || box.Message == nil {
+				continue
+			}
+			date := box.Message.GetDate()
+			if rValues.MinDate == 0 || date < rValues.MinDate {
+				rValues.MinDate = date
+			}
+			if rValues.MinMsgId == 0 || box.MessageId < rValues.MinMsgId {
+				rValues.MinMsgId = box.MessageId
+			}
 		}
 		boxList := &message.Vector_MessageBox{Datas: boxes}
 		boxList.Visit(c.MD.UserId,

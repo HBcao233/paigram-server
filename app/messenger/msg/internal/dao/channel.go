@@ -106,6 +106,7 @@ func (d *Dao) EditChannelMessageV2(ctx context.Context, fromId, channelId int64,
 	if data == "" {
 		return nil, mtproto.ErrInputRequestInvalid
 	}
+	mentioned := channelmsg.HasAnyMention(message)
 
 	var pts int32
 	tR := sqlx.TxWrapper(ctx, d.DB, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
@@ -115,7 +116,7 @@ func (d *Dao) EditChannelMessageV2(ctx context.Context, fromId, channelId int64,
 			result.Err = err2
 			return
 		}
-		if _, err2 = d.ChannelStore.UpdateMessageDataTx(tx, channelId, id, data); err2 != nil {
+		if _, err2 = d.ChannelStore.UpdateMessageDataTx(tx, channelId, id, data, mentioned); err2 != nil {
 			result.Err = err2
 			return
 		}
@@ -127,6 +128,7 @@ func (d *Dao) EditChannelMessageV2(ctx context.Context, fromId, channelId int64,
 	d.invalidateChannelCache(ctx, channelId)
 
 	existing.MessageData = data
+	existing.Mentioned = mentioned
 	existing.Pts = pts
 	existing.Date2 = int64(message.Date)
 	if message.GetEditDate() != nil && message.GetEditDate().GetValue() != 0 {

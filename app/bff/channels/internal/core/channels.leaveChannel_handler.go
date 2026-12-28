@@ -20,6 +20,7 @@ package core
 import (
 	"github.com/teamgram/proto/mtproto"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
+	"github.com/teamgram/teamgram-server/app/service/biz/dialog/dialog"
 )
 
 // ChannelsLeaveChannel
@@ -46,6 +47,12 @@ func (c *ChannelsCore) ChannelsLeaveChannel(in *mtproto.TLChannelsLeaveChannel) 
 		c.Logger.Errorf("channels.leaveChannel - error: %v", err)
 		return nil, err
 	}
+
+	_, _ = c.svcCtx.Dao.DialogClient.DialogDeleteDialog(c.ctx, &dialog.TLDialogDeleteDialog{
+		UserId:   selfId,
+		PeerType: mtproto.PEER_CHANNEL,
+		PeerId:   channelId,
+	})
 
 	return c.makeChannelUpdates(m, selfId, selfId, []int64{selfId}), nil
 }
