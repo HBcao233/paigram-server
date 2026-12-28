@@ -586,6 +586,56 @@ func (s *Store) MarkMentionsRead(ctx context.Context, channelId, userId int64, i
 	return s.markReadIDs(ctx, "channel_read_mentions", channelId, userId, ids)
 }
 
+// MarkContentsAndMentionsRead 在同一事务中记录已读内容和已读提及，避免部分成功。
+func (s *Store) MarkContentsAndMentionsRead(ctx context.Context, channelId, userId int64, contentIds, mentionIds []int32) error {
+	contentIds, err := normalizeMessageIDs(contentIds)
+	if err != nil {
+		return err
+	}
+	mentionIds, err = normalizeMessageIDs(mentionIds)
+	if err != nil {
+		return err
+	}
+	if len(contentIds) == 0 && len(mentionIds) == 0 {
+		return nil
+	}
+	tR := sqlx.TxWrapper(ctx, s.db, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
+		for _, item := range []struct {
+			table string
+			ids   []int32
+		}{
+			{"channel_read_contents", contentIds},
+			{"channel_read_mentions", mentionIds},
+		} {
+			if err2 := insertReadIDsTx(tx, item.table, channelId, userId, item.ids); err2 != nil {
+				result.Err = err2
+				return
+			}
+		}
+	})
+	return tR.Err
+}
+
+func insertReadIDsTx(tx *sqlx.Tx, table string, channelId, userId int64, ids []int32) error {
+	for start := 0; start < len(ids); start += readIDsInsertChunk {
+		end := start + readIDsInsertChunk
+		if end > len(ids) {
+			end = len(ids)
+		}
+		chunk := ids[start:end]
+		placeholders := strings.TrimSuffix(strings.Repeat("(?, ?, ?),", len(chunk)), ",")
+		args := make([]interface{}, 0, len(chunk)*3)
+		for _, id := range chunk {
+			args = append(args, channelId, userId, id)
+		}
+		query := "insert ignore into " + table + "(channel_id, user_id, message_id) values " + placeholders
+		if _, err := tx.Exec(query, args...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 const (
 	maxReadIDsPerRequest = 1000
 	readIDsInsertChunk   = 500
@@ -639,23 +689,7 @@ func (s *Store) markReadIDs(ctx context.Context, table string, channelId, userId
 		return nil
 	}
 	tR := sqlx.TxWrapper(ctx, s.db, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
-		for start := 0; start < len(ids); start += readIDsInsertChunk {
-			end := start + readIDsInsertChunk
-			if end > len(ids) {
-				end = len(ids)
-			}
-			chunk := ids[start:end]
-			placeholders := strings.TrimSuffix(strings.Repeat("(?, ?, ?),", len(chunk)), ",")
-			args := make([]interface{}, 0, len(chunk)*3)
-			for _, id := range chunk {
-				args = append(args, channelId, userId, id)
-			}
-			query := "insert ignore into " + table + "(channel_id, user_id, message_id) values " + placeholders
-			if _, err2 := tx.Exec(query, args...); err2 != nil {
-				result.Err = err2
-				return
-			}
-		}
+		result.Err = insertReadIDsTx(tx, table, channelId, userId, ids)
 	})
 	return tR.Err
 }

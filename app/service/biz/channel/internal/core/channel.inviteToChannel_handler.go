@@ -84,7 +84,10 @@ func (c *ChannelCore) ChannelInviteToChannel(in *channelpb.TLChannelInviteToChan
 		return c.loadMutableChannel(in.ChannelId, ids...)
 	}
 
-	var added int32
+	var (
+		added    int32
+		addedIds []int64
+	)
 	err = c.execTx(c.channelCacheKeys(in.ChannelId, userIds...), func(tx *sqlx.Tx, result *sqlx.StoreResult) {
 		if err2 := c.lockActiveChannelTx(tx, in.ChannelId); err2 != nil {
 			result.Err = err2
@@ -112,6 +115,7 @@ func (c *ChannelCore) ChannelInviteToChannel(in *channelpb.TLChannelInviteToChan
 				return
 			}
 			added++
+			addedIds = append(addedIds, userId)
 		}
 		if added > 0 {
 			if _, err2 := c.svcCtx.Dao.ChannelsDAO.UpdateParticipantCountDeltaTx(tx, added, now, in.ChannelId); err2 != nil {
@@ -123,13 +127,14 @@ func (c *ChannelCore) ChannelInviteToChannel(in *channelpb.TLChannelInviteToChan
 				result.Err = err2
 				return
 			}
+			return
 		}
 		pts, err2 := c.bumpPtsTx(tx, in.ChannelId)
 		if err2 != nil {
 			result.Err = err2
 			return
 		}
-		if err2 = c.appendChannelUpdateTx(tx, in.ChannelId, pts, in.OperatorId, userIds...); err2 != nil {
+		if err2 = c.appendChannelUpdateTx(tx, in.ChannelId, pts, in.OperatorId, addedIds...); err2 != nil {
 			result.Err = err2
 			return
 		}

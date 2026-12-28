@@ -92,15 +92,14 @@ func (c *MsgCore) sendChannelOutgoingMessageList(fromUserId, fromAuthKeyId, chan
 
 			ids := c.channelRecipientIDs(m)
 			for _, userId := range ids {
-				mentioned := false
+				var mentionCount int32
 				for _, res := range results {
 					if channelMessageMentionsUser(res.Message, userId) {
-						mentioned = true
-						break
+						mentionCount++
 					}
 				}
 				markRead := userId == fromUserId
-				c.updateChannelDialog(userId, channelId, topMessage, date2, int32(len(results)), mentioned, markRead)
+				c.updateChannelDialog(userId, channelId, topMessage, date2, int32(len(results)), mentionCount, markRead)
 			}
 
 			users := c.channelRecipientsUsers(m, fromUserId, last.Message)
@@ -597,12 +596,9 @@ func (c *MsgCore) readChannelMessageContents(in *msg.TLMsgReadMessageContents) (
 	}
 	mentionedRead := len(validMentionIDs) > 0
 	// 按用户记录已读内容，避免一个用户读取后影响其他成员的 media_unread 状态。
-	if err = c.svcCtx.Dao.ChannelStore.MarkContentsRead(c.ctx, in.PeerId, in.UserId, existingIDs); err != nil {
-		c.Logger.Errorf("msg.readChannelMessageContents - MarkContentsRead error: %v", err)
-		return nil, err
-	}
-	if err = c.svcCtx.Dao.ChannelStore.MarkMentionsRead(c.ctx, in.PeerId, in.UserId, validMentionIDs); err != nil {
-		c.Logger.Errorf("msg.readChannelMessageContents - MarkMentionsRead error: %v", err)
+	if err = c.svcCtx.Dao.ChannelStore.MarkContentsAndMentionsRead(
+		c.ctx, in.PeerId, in.UserId, existingIDs, validMentionIDs); err != nil {
+		c.Logger.Errorf("msg.readChannelMessageContents - MarkContentsAndMentionsRead error: %v", err)
 		return nil, err
 	}
 

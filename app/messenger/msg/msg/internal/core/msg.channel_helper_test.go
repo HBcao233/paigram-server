@@ -12,8 +12,8 @@ import (
 func testChannel(participants ...*mtproto.ChannelParticipant) *channelpb.MutableChannel {
 	return &channelpb.MutableChannel{
 		Channel: mtproto.MakeTLChannel(&mtproto.Chat{
-			Id:              99,
-			Megagroup:       true,
+			Id:        99,
+			Megagroup: true,
 			DefaultBannedRights: mtproto.MakeTLChatBannedRights(&mtproto.ChatBannedRights{
 				UntilDate: math.MaxInt32,
 			}).To_ChatBannedRights(),
@@ -58,7 +58,7 @@ func TestCheckChannelSendPermission(t *testing.T) {
 func TestChannelMessagePermissions(t *testing.T) {
 	c := &MsgCore{}
 	creator := mtproto.MakeTLChannelParticipantCreator(&mtproto.ChannelParticipant{
-		UserId: 1,
+		UserId:      1,
 		AdminRights: mtproto.MakeDefaultChatAdminRights(),
 	}).To_ChannelParticipant()
 	normal := mtproto.MakeTLChannelParticipant(&mtproto.ChannelParticipant{
@@ -83,6 +83,12 @@ func TestChannelMessagePermissions(t *testing.T) {
 	}
 	if err := c.channelMessagePermissions(m, 3, 2, false); err != nil {
 		t.Fatalf("admin with edit_messages should be allowed to edit: %v", err)
+	}
+	if err := c.channelMessagePermissions(m, 2, 2, true); err != mtproto.ErrChatAdminRequired {
+		t.Fatalf("normal member should not be allowed to pin own message, got %v", err)
+	}
+	if err := c.channelMessagePermissions(m, 1, 1, true); err != nil {
+		t.Fatalf("creator should be allowed to pin: %v", err)
 	}
 }
 

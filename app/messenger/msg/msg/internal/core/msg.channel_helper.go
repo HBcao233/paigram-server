@@ -93,7 +93,7 @@ func (c *MsgCore) updateChannelDialog(
 	topMessage int32,
 	date2 int64,
 	unreadDelta int32,
-	mentioned bool,
+	mentionDelta int32,
 	markRead bool,
 ) {
 	lock := channelDialogLock(userId, channelId)
@@ -118,9 +118,7 @@ func (c *MsgCore) updateChannelDialog(
 		mentions = 0
 	} else {
 		unread += unreadDelta
-		if mentioned {
-			mentions++
-		}
+		mentions += mentionDelta
 	}
 	if unread < 0 {
 		unread = 0
@@ -269,14 +267,16 @@ func (c *MsgCore) channelMessagePermissions(m *channelpb.MutableChannel, userId,
 	if !ok {
 		return mtproto.ErrChannelPrivate
 	}
-	if p.GetPredicateName() == mtproto.Predicate_channelParticipantAdmin {
-		if needPin {
-			if p.GetAdminRights().GetPinMessages() {
-				return nil
-			}
-		} else if senderId == userId || p.GetAdminRights().GetEditMessages() {
+	if needPin {
+		if p.GetPredicateName() == mtproto.Predicate_channelParticipantAdmin &&
+			p.GetAdminRights().GetPinMessages() {
 			return nil
 		}
+		return mtproto.ErrChatAdminRequired
+	}
+	if p.GetPredicateName() == mtproto.Predicate_channelParticipantAdmin &&
+		(senderId == userId || p.GetAdminRights().GetEditMessages()) {
+		return nil
 	}
 	if senderId == userId {
 		return nil
