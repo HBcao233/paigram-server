@@ -40,24 +40,3 @@ func (c *MessageCore) makeChannelMessageBoxList(userId int64, rows []channelmsg.
 	}
 	return boxList
 }
-
-func channelMediaPredicates(mediaType int32) []string {
-	switch mediaType {
-	case mtproto.MEDIA_PHOTOS_ONLY:
-		return []string{"messageMediaPhoto"}
-	case mtproto.MEDIA_PHOTOVIDEO, mtproto.MEDIA_VIDEOS_ONLY:
-		return []string{"messageMediaPhoto", "messageMediaDocument"}
-	case mtproto.MEDIA_FILE:
-		return []string{"messageMediaDocument"}
-	case mtproto.MEDIA_AUDIO, mtproto.MEDIA_MUSIC, mtproto.MEDIA_VOICE_FILE, mtproto.MEDIA_ROUND_FILE, mtproto.MEDIA_STICKER:
-		return []string{"messageMediaDocument"}
-	case mtproto.MEDIA_GIF:
-		return []string{"messageMediaDocument"}
-	case mtproto.MEDIA_URL:
-		return []string{"messageMediaWebPage"}
-	case mtproto.MEDIA_CHAT_PHOTO:
-		return []string{"messageMediaPhoto"}
-	default:
-		return nil
-	}
-}

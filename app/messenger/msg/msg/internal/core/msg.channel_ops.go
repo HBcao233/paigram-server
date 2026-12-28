@@ -49,6 +49,9 @@ func (c *MsgCore) sendChannelOutgoingMessageList(fromUserId, fromAuthKeyId, chan
 			fromUserId,
 			outBox.NoWebpage,
 			func() bool { return hasBot })
+		if outBox.Message != nil {
+			outBox.Message.Post = m.Broadcast()
+		}
 	}
 
 	var rUpdates *mtproto.Updates
@@ -69,17 +72,17 @@ func (c *MsgCore) sendChannelOutgoingMessageList(fromUserId, fromAuthKeyId, chan
 		"channel:"+strconv.FormatInt(channelId, 10)+":"+idempotentKey,
 		&rUpdates,
 		func(ctx context.Context, v any) error {
-			results := make([]*channelMessageResultWrapper, 0, len(outBoxList))
-			for _, outBox := range outBoxList {
-				res, err2 := c.svcCtx.Dao.SendChannelMessageV2(ctx, fromUserId, channelId, outBox)
-				if err2 != nil {
-					return err2
-				}
+			resList, err2 := c.svcCtx.Dao.SendChannelMessagesV2(ctx, fromUserId, channelId, outBoxList)
+			if err2 != nil {
+				return err2
+			}
+			results := make([]*channelMessageResultWrapper, 0, len(resList))
+			for i, res := range resList {
 				results = append(results, &channelMessageResultWrapper{
 					Box:     res.Box,
 					Message: res.Message,
 					Pts:     res.Pts,
-					Random:  outBox.RandomId,
+					Random:  outBoxList[i].RandomId,
 				})
 			}
 
@@ -167,18 +170,7 @@ type channelMessageResultWrapper struct {
 }
 
 func channelMessageMentionsUser(message *mtproto.Message, userId int64) bool {
-	if message == nil || userId <= 0 {
-		return false
-	}
-	for _, entity := range message.GetEntities() {
-		switch entity.GetPredicateName() {
-		case "messageEntityMention", "messageEntityMentionName":
-			if entity.UserId_INT64 != 0 && entity.UserId_INT64 == userId {
-				return true
-			}
-		}
-	}
-	return false
+	return channelmsg.MessageMentionsUser(message, userId)
 }
 
 func (c *MsgCore) editChannelOutgoingMessageV2(fromUserId, fromAuthKeyId, channelId int64, editBox *msg.OutboxMessage, dstMessage *mtproto.MessageBox) (*mtproto.Updates, error) {
@@ -293,10 +285,10 @@ func (c *MsgCore) deleteChannelMessages(in *msg.TLMsgDeleteMessages) (*mtproto.M
 	if err != nil {
 		return nil, err
 	}
-	// 更新所有成员会话的 top_message / pinned_msg_id 到当前未删除状态。
+	// 更新所有成员会话的 top_message / pinned_msg_id，并重算删除后的未读数。
 	topId, date2, pinnedId := c.channelTopState(in.PeerId)
 	for _, userId := range c.channelRecipientIDs(m) {
-		c.updateChannelDialog(userId, in.PeerId, topId, date2, 0, false, false)
+		c.recountChannelDialog(userId, in.PeerId, topId, date2, false)
 		c.updateChannelDialogPinned(userId, in.PeerId, pinnedId)
 	}
 	updateDelete := mtproto.MakeTLUpdateDeleteChannelMessages(&mtproto.Update{
@@ -446,6 +438,10 @@ func (c *MsgCore) readChannelHistory(in *msg.TLMsgReadHistoryV2) (*mtproto.Messa
 	}
 
 	minId, _ := c.svcCtx.Dao.ChannelStore.SelectAvailableMinID(c.ctx, in.PeerId, in.UserId)
+	if err = c.svcCtx.Dao.ChannelStore.MarkMentionsReadUpTo(c.ctx, in.PeerId, in.UserId, minId, maxId); err != nil {
+		c.Logger.Errorf("msg.readChannelHistory - MarkMentionsReadUpTo error: %v", err)
+		return nil, err
+	}
 	remainingUnread, _ := c.svcCtx.Dao.ChannelStore.CountUnreadAfter(c.ctx, in.PeerId, in.UserId, minId, maxId)
 	remainingMentions, _ := c.svcCtx.Dao.ChannelStore.CountMentionsAfter(c.ctx, in.PeerId, in.UserId, minId, maxId)
 	var reactions int32
@@ -508,7 +504,7 @@ func (c *MsgCore) deleteChannelHistory(in *msg.TLMsgDeleteHistory) (*mtproto.Mes
 		}
 		topId, date2, pinnedId := c.channelTopState(in.PeerId)
 		for _, userId := range c.channelRecipientIDs(m) {
-			c.updateChannelDialog(userId, in.PeerId, topId, date2, 0, false, topId == 0)
+			c.recountChannelDialog(userId, in.PeerId, topId, date2, topId == 0)
 			c.updateChannelDialogPinned(userId, in.PeerId, pinnedId)
 		}
 		if len(ids) > 0 {
@@ -530,11 +526,27 @@ func (c *MsgCore) deleteChannelHistory(in *msg.TLMsgDeleteHistory) (*mtproto.Mes
 	if err != nil {
 		return nil, err
 	}
+	var reactions int32
+	if dlg, _ := c.svcCtx.Dao.DialogClient.DialogGetDialogById(c.ctx, &dialog.TLDialogGetDialogById{
+		UserId:   in.UserId,
+		PeerType: mtproto.PEER_CHANNEL,
+		PeerId:   in.PeerId,
+	}); dlg != nil && dlg.Dialog != nil {
+		reactions = dlg.Dialog.GetUnreadReactionsCount()
+	}
 	_, _ = c.svcCtx.Dao.DialogClient.DialogInsertOrUpdateDialog(c.ctx, &dialog.TLDialogInsertOrUpdateDialog{
 		UserId:      in.UserId,
 		PeerType:    mtproto.PEER_CHANNEL,
 		PeerId:      in.PeerId,
 		UnreadCount: wrapperspb.Int32(0),
+	})
+	_, _ = c.svcCtx.Dao.DialogClient.DialogUpdateUnreadCount(c.ctx, &dialog.TLDialogUpdateUnreadCount{
+		UserId:               in.UserId,
+		PeerType:             mtproto.PEER_CHANNEL,
+		PeerId:               in.PeerId,
+		UnreadCount:          wrapperspb.Int32(0),
+		UnreadMentionsCount:  wrapperspb.Int32(0),
+		UnreadReactionsCount: wrapperspb.Int32(reactions),
 	})
 	return mtproto.MakeTLMessagesAffectedHistory(&mtproto.Messages_AffectedHistory{
 		Pts:      pts,
@@ -552,36 +564,56 @@ func (c *MsgCore) readChannelMessageContents(in *msg.TLMsgReadMessageContents) (
 		return nil, mtproto.ErrChannelPrivate
 	}
 
+	const maxReadIDs = 1000
+	if len(in.Id) > maxReadIDs {
+		return nil, mtproto.ErrInputRequestInvalid
+	}
 	ids := make([]int32, 0, len(in.Id))
 	mentionIds := make([]int32, 0, len(in.Id))
-	mentionedRead := false
 	for _, content := range in.Id {
 		if content == nil || content.Id <= 0 {
 			continue
 		}
 		ids = append(ids, content.Id)
 		if content.Mentioned {
-			mentionedRead = true
 			mentionIds = append(mentionIds, content.Id)
 		}
 	}
+	minId, _ := c.svcCtx.Dao.ChannelStore.SelectAvailableMinID(c.ctx, in.PeerId, in.UserId)
+	existingIDs, err := c.svcCtx.Dao.ChannelStore.SelectExistingIDs(c.ctx, in.PeerId, minId, ids)
+	if err != nil {
+		c.Logger.Errorf("msg.readChannelMessageContents - SelectExistingIDs error: %v", err)
+		return nil, err
+	}
+	existingSet := make(map[int32]struct{}, len(existingIDs))
+	for _, id := range existingIDs {
+		existingSet[id] = struct{}{}
+	}
+	validMentionIDs := make([]int32, 0, len(mentionIds))
+	for _, id := range mentionIds {
+		if _, ok := existingSet[id]; ok {
+			validMentionIDs = append(validMentionIDs, id)
+		}
+	}
+	mentionedRead := len(validMentionIDs) > 0
 	// 按用户记录已读内容，避免一个用户读取后影响其他成员的 media_unread 状态。
-	if err = c.svcCtx.Dao.ChannelStore.MarkContentsRead(c.ctx, in.PeerId, in.UserId, ids); err != nil {
+	if err = c.svcCtx.Dao.ChannelStore.MarkContentsRead(c.ctx, in.PeerId, in.UserId, existingIDs); err != nil {
 		c.Logger.Errorf("msg.readChannelMessageContents - MarkContentsRead error: %v", err)
 		return nil, err
 	}
-	if err = c.svcCtx.Dao.ChannelStore.MarkMentionsRead(c.ctx, in.PeerId, in.UserId, mentionIds); err != nil {
+	if err = c.svcCtx.Dao.ChannelStore.MarkMentionsRead(c.ctx, in.PeerId, in.UserId, validMentionIDs); err != nil {
 		c.Logger.Errorf("msg.readChannelMessageContents - MarkMentionsRead error: %v", err)
 		return nil, err
 	}
 
 	pts, _ := c.svcCtx.Dao.ChannelStore.SelectPts(c.ctx, in.PeerId)
-	if len(ids) == 0 {
+	if len(existingIDs) == 0 {
 		return mtproto.MakeTLMessagesAffectedMessages(&mtproto.Messages_AffectedMessages{
 			Pts:      pts,
 			PtsCount: 0,
 		}).To_Messages_AffectedMessages(), nil
 	}
+	ids = existingIDs
 
 	dlg, _ := c.svcCtx.Dao.DialogClient.DialogGetDialogById(c.ctx, &dialog.TLDialogGetDialogById{
 		UserId:   in.UserId,
@@ -589,12 +621,13 @@ func (c *MsgCore) readChannelMessageContents(in *msg.TLMsgReadMessageContents) (
 		PeerId:   in.PeerId,
 	})
 	if mentionedRead && dlg != nil && dlg.Dialog != nil {
+		remainingMentions, _ := c.svcCtx.Dao.ChannelStore.CountMentions(c.ctx, in.PeerId, in.UserId, minId)
 		_, _ = c.svcCtx.Dao.DialogClient.DialogUpdateUnreadCount(c.ctx, &dialog.TLDialogUpdateUnreadCount{
 			UserId:               in.UserId,
 			PeerType:             mtproto.PEER_CHANNEL,
 			PeerId:               in.PeerId,
 			UnreadCount:          wrapperspb.Int32(dlg.Dialog.GetUnreadCount()),
-			UnreadMentionsCount:  wrapperspb.Int32(0),
+			UnreadMentionsCount:  wrapperspb.Int32(remainingMentions),
 			UnreadReactionsCount: wrapperspb.Int32(dlg.Dialog.GetUnreadReactionsCount()),
 		})
 	}

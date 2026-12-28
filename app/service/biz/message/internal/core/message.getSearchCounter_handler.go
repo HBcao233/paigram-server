@@ -21,8 +21,8 @@ func (c *MessageCore) MessageGetSearchCounter(in *message.TLMessageGetSearchCoun
 	if in.PeerType == mtproto.PEER_CHANNEL {
 		minId := c.channelMinId(in.UserId, in.PeerId, 0)
 		var err error
-		sz, err = c.svcCtx.Dao.ChannelStore.CountMessages(
-			c.ctx, in.PeerId, minId, channelMediaPredicates(in.MediaType))
+		sz, err = c.svcCtx.Dao.ChannelStore.CountMessagesByMediaType(
+			c.ctx, in.PeerId, minId, in.MediaType)
 		if err != nil {
 			c.Logger.Errorf("message.getSearchCounter - error: %v", err)
 			return nil, err

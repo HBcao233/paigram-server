@@ -57,24 +57,73 @@ func (c *MessagesCore) getChannelMessageBoxById(channelId int64, id int32) (*mtp
 	return boxList.GetDatas()[0], nil
 }
 
-func (c *MessagesCore) getChannelMessageBoxesByIds(channelId int64, ids []int32) ([]*mtproto.MessageBox, error) {
-	if _, err := c.loadParticipantChannel(channelId); err != nil {
-		return nil, err
-	}
-	boxes := make([]*mtproto.MessageBox, 0, len(ids))
+func (c *MessagesCore) fetchChannelMessageBoxesByIds(channelId int64, ids []int32) []*mtproto.MessageBox {
+	wanted := make([]int32, 0, len(ids))
 	seen := make(map[int32]struct{}, len(ids))
+	minId, maxId := int32(0), int32(0)
 	for _, id := range ids {
+		if id <= 0 {
+			continue
+		}
 		if _, ok := seen[id]; ok {
 			continue
 		}
 		seen[id] = struct{}{}
+		wanted = append(wanted, id)
+		if minId == 0 || id < minId {
+			minId = id
+		}
+		if id > maxId {
+			maxId = id
+		}
+	}
+	if len(wanted) == 0 {
+		return []*mtproto.MessageBox{}
+	}
+
+	// 小范围 ID 合并为一次 history 查询，避免逐个 ID 的 N+1 RPC。
+	if maxId < 1<<31-1 && maxId-minId+1 <= 100 {
+		boxList, err := c.svcCtx.Dao.MessageClient.MessageGetHistoryMessages(c.ctx, &message.TLMessageGetHistoryMessages{
+			UserId:    c.MD.UserId,
+			PeerType:  mtproto.PEER_CHANNEL,
+			PeerId:    channelId,
+			OffsetId:  maxId + 1,
+			MinId:     minId - 1,
+			Limit:     maxId - minId + 1,
+		})
+		if err == nil && boxList != nil {
+			byId := make(map[int32]*mtproto.MessageBox, len(boxList.GetDatas()))
+			for _, box := range boxList.GetDatas() {
+				if box != nil {
+					byId[box.MessageId] = box
+				}
+			}
+			boxes := make([]*mtproto.MessageBox, 0, len(wanted))
+			for _, id := range wanted {
+				if box, ok := byId[id]; ok {
+					boxes = append(boxes, box)
+				}
+			}
+			return boxes
+		}
+	}
+
+	boxes := make([]*mtproto.MessageBox, 0, len(wanted))
+	for _, id := range wanted {
 		box, err := c.getChannelMessageBoxById(channelId, id)
 		if err != nil {
 			continue
 		}
 		boxes = append(boxes, box)
 	}
-	return boxes, nil
+	return boxes
+}
+
+func (c *MessagesCore) getChannelMessageBoxesByIds(channelId int64, ids []int32) ([]*mtproto.MessageBox, error) {
+	if _, err := c.loadParticipantChannel(channelId); err != nil {
+		return nil, err
+	}
+	return c.fetchChannelMessageBoxesByIds(channelId, ids), nil
 }
 
 func (c *MessagesCore) getUserChannelIDs() []int64 {
@@ -121,13 +170,19 @@ func (c *MessagesCore) resolveChannelMessageBoxes(ids []int32) map[int64][]*mtpr
 		if _, err := c.loadParticipantChannel(channelId); err != nil {
 			continue
 		}
+		remainingIds := make([]int32, 0, len(remaining))
 		for id := range remaining {
-			box, err := c.getChannelMessageBoxById(channelId, id)
-			if err != nil || box == nil {
+			remainingIds = append(remainingIds, id)
+		}
+		for _, box := range c.fetchChannelMessageBoxesByIds(channelId, remainingIds) {
+			if box == nil {
+				continue
+			}
+			if _, ok := remaining[box.MessageId]; !ok {
 				continue
 			}
 			res[channelId] = append(res[channelId], box)
-			delete(remaining, id)
+			delete(remaining, box.MessageId)
 		}
 		if len(remaining) == 0 {
 			break
@@ -169,7 +224,7 @@ func channelSearchMediaType(filterType mtproto.MessagesFilterType) int32 {
 	case mtproto.FilterChatPhotos:
 		return mtproto.MEDIA_CHAT_PHOTO
 	default:
-		return 0
+		return mtproto.MEDIA_EMPTY
 	}
 }
 
@@ -202,7 +257,7 @@ func (c *MessagesCore) getChannelSearchBoxes(channelId int64, filter *mtproto.Me
 		}
 		return boxes
 	}
-	if mediaType := channelSearchMediaType(filterType); mediaType != 0 {
+	if mediaType := channelSearchMediaType(filterType); mediaType >= 0 {
 		res, err := c.svcCtx.Dao.MessageClient.MessageSearchByMediaType(c.ctx, &message.TLMessageSearchByMediaType{
 			UserId:    c.MD.UserId,
 			PeerType:  mtproto.PEER_CHANNEL,
@@ -242,7 +297,7 @@ func (c *MessagesCore) getChannelSearchCount(channelId int64, filter *mtproto.Me
 		}
 		return 0
 	}
-	if mediaType := channelSearchMediaType(filterType); mediaType != 0 {
+	if mediaType := channelSearchMediaType(filterType); mediaType >= 0 {
 		cnt, err := c.svcCtx.Dao.MessageClient.MessageGetSearchCounter(c.ctx, &message.TLMessageGetSearchCounter{
 			UserId:    c.MD.UserId,
 			PeerType:  mtproto.PEER_CHANNEL,

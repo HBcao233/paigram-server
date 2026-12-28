@@ -155,6 +155,53 @@ func (c *MsgCore) updateChannelDialog(
 	})
 }
 
+// recountChannelDialog 按当前频道数据库中仍存在的消息重新计算未读数/未读提及数，
+// 用于删除消息、清空历史等会批量移除消息的场景。
+func (c *MsgCore) recountChannelDialog(userId, channelId int64, topMessage int32, date2 int64, markRead bool) {
+	lock := channelDialogLock(userId, channelId)
+	lock.Lock()
+	defer lock.Unlock()
+
+	existing, err := c.svcCtx.Dao.DialogClient.DialogGetDialogById(c.ctx, &dialog.TLDialogGetDialogById{
+		UserId:   userId,
+		PeerType: mtproto.PEER_CHANNEL,
+		PeerId:   channelId,
+	})
+	var reactions int32
+	if err == nil && existing != nil && existing.Dialog != nil {
+		reactions = existing.Dialog.GetUnreadReactionsCount()
+	}
+	minId, _ := c.svcCtx.Dao.ChannelStore.SelectAvailableMinID(c.ctx, channelId, userId)
+	unread, _ := c.svcCtx.Dao.ChannelStore.CountUnreadAfter(c.ctx, channelId, userId, minId, 0)
+	mentions, _ := c.svcCtx.Dao.ChannelStore.CountMentions(c.ctx, channelId, userId, minId)
+	if markRead {
+		unread = 0
+		mentions = 0
+	}
+
+	update := &dialog.TLDialogInsertOrUpdateDialog{
+		UserId:      userId,
+		PeerType:    mtproto.PEER_CHANNEL,
+		PeerId:      channelId,
+		TopMessage:  wrapperspb.Int32(topMessage),
+		Date2:       wrapperspb.Int64(date2),
+		UnreadCount: wrapperspb.Int32(unread),
+		UnreadMark:  false,
+	}
+	if markRead {
+		update.ReadInboxMaxId = wrapperspb.Int32(topMessage)
+	}
+	_, _ = c.svcCtx.Dao.DialogClient.DialogInsertOrUpdateDialog(c.ctx, update)
+	_, _ = c.svcCtx.Dao.DialogClient.DialogUpdateUnreadCount(c.ctx, &dialog.TLDialogUpdateUnreadCount{
+		UserId:               userId,
+		PeerType:             mtproto.PEER_CHANNEL,
+		PeerId:               channelId,
+		UnreadCount:          wrapperspb.Int32(unread),
+		UnreadMentionsCount:  wrapperspb.Int32(mentions),
+		UnreadReactionsCount: wrapperspb.Int32(reactions),
+	})
+}
+
 func (c *MsgCore) pushChannelUpdate(
 	m *channelpb.MutableChannel,
 	fromUserId, fromAuthKeyId int64,
@@ -224,10 +271,10 @@ func (c *MsgCore) channelMessagePermissions(m *channelpb.MutableChannel, userId,
 	}
 	if p.GetPredicateName() == mtproto.Predicate_channelParticipantAdmin {
 		if needPin {
-			if p.GetAdminRights().GetPinMessages() || p.GetAdminRights().GetEditMessages() || p.GetAdminRights().GetDeleteMessages() {
+			if p.GetAdminRights().GetPinMessages() {
 				return nil
 			}
-		} else if senderId == userId || p.GetAdminRights().GetEditMessages() || p.GetAdminRights().GetDeleteMessages() {
+		} else if senderId == userId || p.GetAdminRights().GetEditMessages() {
 			return nil
 		}
 	}

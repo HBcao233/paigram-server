@@ -4,23 +4,27 @@ import (
 	"testing"
 
 	"github.com/teamgram/proto/mtproto"
+	"github.com/teamgram/teamgram-server/pkg/channelmsg"
 )
 
 func TestChannelMediaPredicates(t *testing.T) {
-	cases := map[int32][]string{
-		mtproto.MEDIA_PHOTOS_ONLY: {"messageMediaPhoto"},
-		mtproto.MEDIA_PHOTOVIDEO:  {"messageMediaPhoto", "messageMediaDocument"},
-		mtproto.MEDIA_FILE:        {"messageMediaDocument"},
+	supported := []int32{
+		mtproto.MEDIA_PHOTOS_ONLY,
+		mtproto.MEDIA_PHOTOVIDEO,
+		mtproto.MEDIA_FILE,
+		mtproto.MEDIA_VIDEOS_ONLY,
+		mtproto.MEDIA_AUDIO,
+		mtproto.MEDIA_MUSIC,
+		mtproto.MEDIA_GIF,
+		mtproto.MEDIA_STICKER,
+		mtproto.MEDIA_URL,
 	}
-	for mediaType, expected := range cases {
-		got := channelMediaPredicates(mediaType)
-		if len(got) != len(expected) {
-			t.Fatalf("media type %d: expected %v, got %v", mediaType, expected, got)
+	for _, mediaType := range supported {
+		if !channelmsg.IsSupportedMediaType(mediaType) {
+			t.Fatalf("media type %d should be supported", mediaType)
 		}
-		for i := range expected {
-			if got[i] != expected[i] {
-				t.Fatalf("media type %d: expected %v, got %v", mediaType, expected, got)
-			}
-		}
+	}
+	if channelmsg.IsSupportedMediaType(mtproto.MEDIA_EMPTY) {
+		t.Fatal("MEDIA_EMPTY should not be supported")
 	}
 }

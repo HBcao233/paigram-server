@@ -63,3 +63,22 @@ func TestNormalizeMessageAndMention(t *testing.T) {
 		t.Fatal("message with mention entity should be detected as mention")
 	}
 }
+
+func TestMessageMentionsUserWithResolvedUsernameMention(t *testing.T) {
+	msg := mtproto.MakeTLMessage(&mtproto.Message{
+		Message: "hi @alice",
+		Entities: []*mtproto.MessageEntity{
+			mtproto.MakeTLMessageEntityMention(&mtproto.MessageEntity{
+				Offset:       3,
+				Length:       6,
+				UserId_INT64: 1001,
+			}).To_MessageEntity(),
+		},
+	}).To_Message()
+	if !MessageMentionsUser(msg, 1001) {
+		t.Fatal("resolved messageEntityMention should match its user id")
+	}
+	if MessageMentionsUser(msg, 1002) {
+		t.Fatal("other user should not match")
+	}
+}

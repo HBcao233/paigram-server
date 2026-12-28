@@ -35,7 +35,7 @@ func (c *MessageCore) MessageGetHistoryMessagesCount(in *message.TLMessageGetHis
 			})
 	case mtproto.PEER_CHANNEL:
 		minId := c.channelMinId(in.UserId, in.PeerId, 0)
-		sz, err := c.svcCtx.Dao.ChannelStore.CountMessages(c.ctx, in.PeerId, minId, nil)
+		sz, err := c.svcCtx.Dao.ChannelStore.CountMessages(c.ctx, in.PeerId, minId)
 		if err != nil {
 			c.Logger.Errorf("message.getHistoryMessagesCount - error: %v", err)
 			return nil, err

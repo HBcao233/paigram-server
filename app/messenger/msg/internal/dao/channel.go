@@ -31,63 +31,76 @@ func (d *Dao) invalidateChannelParticipantCache(ctx context.Context, channelId, 
 }
 
 func (d *Dao) SendChannelMessageV2(ctx context.Context, fromId, channelId int64, outBox *msg.OutboxMessage) (*ChannelMessageResult, error) {
-	message := proto.Clone(outBox.GetMessage()).(*mtproto.Message)
-	message = channelmsg.NormalizeMessage(message, channelId, fromId)
-	if message.GetDate() == 0 {
-		message.Date = int32(time.Now().Unix())
+	results, err := d.SendChannelMessagesV2(ctx, fromId, channelId, []*msg.OutboxMessage{outBox})
+	if err != nil {
+		return nil, err
 	}
-	message.Out = false
-	mentioned := channelmsg.HasAnyMention(message)
+	return results[0], nil
+}
 
-	var (
-		do  *channelmsg.MessageDO
-		pts int32
-	)
+// SendChannelMessagesV2 在单个事务中写入一批频道消息，避免部分成功造成重试重复。
+func (d *Dao) SendChannelMessagesV2(ctx context.Context, fromId, channelId int64, outBoxes []*msg.OutboxMessage) ([]*ChannelMessageResult, error) {
+	if len(outBoxes) == 0 {
+		return nil, mtproto.ErrInputRequestInvalid
+	}
+	results := make([]*ChannelMessageResult, len(outBoxes))
 
 	tR := sqlx.TxWrapper(ctx, d.DB, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
-		var err error
-		pts, err = d.ChannelStore.IncrementPtsTx(tx, channelId)
-		if err != nil {
-			result.Err = err
-			return
+		for i, outBox := range outBoxes {
+			message := proto.Clone(outBox.GetMessage()).(*mtproto.Message)
+			message = channelmsg.NormalizeMessage(message, channelId, fromId)
+			if message.GetDate() == 0 {
+				message.Date = int32(time.Now().Unix())
+			}
+			message.Out = false
+			mentioned := channelmsg.HasAnyMention(message)
+
+			pts, err := d.ChannelStore.IncrementPtsTx(tx, channelId)
+			if err != nil {
+				result.Err = err
+				return
+			}
+			id, err := d.ChannelStore.NextMessageIDTx(tx, channelId)
+			if err != nil {
+				result.Err = err
+				return
+			}
+			message.Id = id
+			data := channelmsg.MarshalMessage(message)
+			if data == "" {
+				result.Err = mtproto.ErrInputRequestInvalid
+				return
+			}
+			do := &channelmsg.MessageDO{
+				ChannelId:    channelId,
+				Id:           id,
+				Pts:          pts,
+				SenderUserId: fromId,
+				MessageData:  data,
+				Mentioned:    mentioned,
+				Pinned:       false,
+				Date2:        int64(message.Date),
+				TtlPeriod:    message.GetTtlPeriod().GetValue(),
+				Deleted:      false,
+			}
+			if err = d.ChannelStore.InsertTx(tx, do); err != nil {
+				result.Err = err
+				return
+			}
+			box := channelmsg.MakeMessageBox(fromId, do)
+			box.RandomId = outBox.RandomId
+			box.Pts = pts
+			box.PtsCount = 1
+			box.Message = message
+			results[i] = &ChannelMessageResult{Box: box, Message: message, Pts: pts}
 		}
-		id, err := d.ChannelStore.NextMessageIDTx(tx, channelId)
-		if err != nil {
-			result.Err = err
-			return
-		}
-		message.Id = id
-		data := channelmsg.MarshalMessage(message)
-		if data == "" {
-			result.Err = mtproto.ErrInputRequestInvalid
-			return
-		}
-		do = &channelmsg.MessageDO{
-			ChannelId:    channelId,
-			Id:           id,
-			Pts:          pts,
-			SenderUserId: fromId,
-			MessageData:  data,
-			Mentioned:    mentioned,
-			Pinned:       false,
-			Date2:        int64(message.Date),
-			TtlPeriod:    message.GetTtlPeriod().GetValue(),
-			Deleted:      false,
-		}
-		result.Err = d.ChannelStore.InsertTx(tx, do)
 	})
 	if tR.Err != nil {
 		return nil, tR.Err
 	}
 
 	d.invalidateChannelCache(ctx, channelId)
-
-	box := channelmsg.MakeMessageBox(fromId, do)
-	box.RandomId = outBox.RandomId
-	box.Pts = pts
-	box.PtsCount = 1
-	box.Message = message
-	return &ChannelMessageResult{Box: box, Message: message, Pts: pts}, nil
+	return results, nil
 }
 
 func (d *Dao) EditChannelMessageV2(ctx context.Context, fromId, channelId int64, id int32, newMessage *mtproto.Message) (*ChannelMessageResult, error) {

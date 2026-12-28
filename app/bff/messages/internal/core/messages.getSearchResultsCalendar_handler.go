@@ -36,7 +36,8 @@ func (c *MessagesCore) MessagesGetSearchResultsCalendar(in *mtproto.TLMessagesGe
 			return nil, err
 		}
 		var boxes []*mtproto.MessageBox
-		offsetId := int32(0)
+		offsetId := in.GetOffsetId()
+		inexact := false
 		for page := 0; page < 100; page++ {
 			pageBoxes := c.getChannelSearchBoxes(peer.PeerId, in.GetFilter(), offsetId, 100)
 			if len(pageBoxes) == 0 {
@@ -53,6 +54,18 @@ func (c *MessagesCore) MessagesGetSearchResultsCalendar(in *mtproto.TLMessagesGe
 				break
 			}
 			offsetId = minId
+			if page == 99 && len(pageBoxes) >= 100 {
+				inexact = true
+			}
+		}
+		if offsetDate := in.GetOffsetDate(); offsetDate > 0 {
+			filtered := boxes[:0]
+			for _, box := range boxes {
+				if box != nil && box.Message != nil && box.Message.GetDate() <= offsetDate {
+					filtered = append(filtered, box)
+				}
+			}
+			boxes = filtered
 		}
 		sort.Slice(boxes, func(i, j int) bool {
 			return boxes[i].MessageId < boxes[j].MessageId
@@ -89,9 +102,16 @@ func (c *MessagesCore) MessagesGetSearchResultsCalendar(in *mtproto.TLMessagesGe
 			return periods[i].Date < periods[j].Date
 		})
 
+		totalCount := c.getChannelSearchCount(peer.PeerId, in.GetFilter())
+		if totalCount < int32(len(boxes)) {
+			totalCount = int32(len(boxes))
+		}
+		if int32(len(boxes)) < totalCount {
+			inexact = true
+		}
 		rValues := mtproto.MakeTLMessagesSearchResultsCalendar(&mtproto.Messages_SearchResultsCalendar{
-			Inexact:  false,
-			Count:    int32(len(boxes)),
+			Inexact:  inexact,
+			Count:    totalCount,
 			MinDate:  0,
 			MinMsgId: 0,
 			Periods:  periods,

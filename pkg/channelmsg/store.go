@@ -449,23 +449,90 @@ func (s *Store) MarkMentionsRead(ctx context.Context, channelId, userId int64, i
 	return s.markReadIDs(ctx, "channel_read_mentions", channelId, userId, ids)
 }
 
+const (
+	maxReadIDsPerRequest = 1000
+	readIDsInsertChunk   = 500
+)
+
+func normalizeMessageIDs(ids []int32) ([]int32, error) {
+	seen := make(map[int32]struct{}, len(ids))
+	res := make([]int32, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		res = append(res, id)
+	}
+	if len(res) > maxReadIDsPerRequest {
+		return nil, fmt.Errorf("too many message ids: %d", len(res))
+	}
+	return res, nil
+}
+
+// SelectExistingIDs 过滤出当前频道中仍然存在的消息 ID，并跳过 available_min_id 之前的消息。
+func (s *Store) SelectExistingIDs(ctx context.Context, channelId int64, minId int32, ids []int32) ([]int32, error) {
+	ids, err := normalizeMessageIDs(ids)
+	if err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		return []int32{}, nil
+	}
+	query := fmt.Sprintf("select id from channel_messages where channel_id = ? and deleted = 0 and id > ? and id in (%s) order by id asc", sqlx.InInt32List(ids))
+	var rows []int32
+	if err := s.db.QueryRowsPartial(ctx, &rows, query, channelId, minId); err != nil {
+		return nil, err
+	}
+	if rows == nil {
+		rows = []int32{}
+	}
+	return rows, nil
+}
+
 func (s *Store) markReadIDs(ctx context.Context, table string, channelId, userId int64, ids []int32) error {
+	ids, err := normalizeMessageIDs(ids)
+	if err != nil {
+		return err
+	}
 	if len(ids) == 0 {
 		return nil
 	}
-	query := "insert ignore into " + table + "(channel_id, user_id, message_id) values (?, ?, ?)"
 	tR := sqlx.TxWrapper(ctx, s.db, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
-		for _, id := range ids {
-			if id <= 0 {
-				continue
+		for start := 0; start < len(ids); start += readIDsInsertChunk {
+			end := start + readIDsInsertChunk
+			if end > len(ids) {
+				end = len(ids)
 			}
-			if _, err := tx.Exec(query, channelId, userId, id); err != nil {
-				result.Err = err
+			chunk := ids[start:end]
+			placeholders := strings.TrimSuffix(strings.Repeat("(?, ?, ?),", len(chunk)), ",")
+			args := make([]interface{}, 0, len(chunk)*3)
+			for _, id := range chunk {
+				args = append(args, channelId, userId, id)
+			}
+			query := "insert ignore into " + table + "(channel_id, user_id, message_id) values " + placeholders
+			if _, err2 := tx.Exec(query, args...); err2 != nil {
+				result.Err = err2
 				return
 			}
 		}
 	})
 	return tR.Err
+}
+
+// MarkMentionsReadUpTo 把某个用户在指定消息 ID 范围内的提及标记为已读，
+// 用于 readHistory 与 channel_read_mentions 状态保持一致。
+func (s *Store) MarkMentionsReadUpTo(ctx context.Context, channelId, userId int64, minId, maxId int32) error {
+	if maxId <= 0 {
+		return nil
+	}
+	_, err := s.db.Exec(ctx,
+		"insert ignore into channel_read_mentions(channel_id, user_id, message_id) select channel_id, ?, id from channel_messages where channel_id = ? and deleted = 0 and mentioned = 1 and id > ? and id <= ?",
+		userId, channelId, minId, maxId)
+	return err
 }
 
 // SelectReadContentIDs 查询某个用户在指定消息集合中已读的内容 ID。
@@ -530,22 +597,83 @@ func (s *Store) SearchText(ctx context.Context, channelId int64, minId int32, of
 	return rows, nil
 }
 
-func (s *Store) SearchByMediaPredicates(ctx context.Context, channelId int64, minId int32, offsetId int32, predicates []string, limit int32) ([]MessageDO, error) {
-	if limit <= 0 || len(predicates) == 0 {
+// IsSupportedMediaType 判断频道媒体筛选是否支持该 MEDIA_* 类型。
+func IsSupportedMediaType(mediaType int32) bool {
+	_, ok := mediaTypeCondition(mediaType)
+	return ok
+}
+
+func mediaTypeCondition(mediaType int32) (string, bool) {
+	media := "json_unquote(json_extract(message_data, '$.media.predicate_name'))"
+	mime := "json_unquote(json_extract(message_data, '$.media.document.mime_type'))"
+	attrs := "json_extract(message_data, '$.media.document.attributes')"
+	attr := func(predicate string) string {
+		return "ifnull(json_contains(" + attrs + ", json_object('predicate_name', '" + predicate + "')), 0) = 1"
+	}
+	attrWithBool := func(predicate, field string) string {
+		return "ifnull(json_contains(" + attrs + ", json_object('predicate_name', '" + predicate + "', '" + field + "', true)), 0) = 1"
+	}
+	isDoc := media + " = 'messageMediaDocument'"
+	isPhoto := media + " = 'messageMediaPhoto'"
+	audioAny := attr("documentAttributeAudio")
+	audioVoice := attrWithBool("documentAttributeAudio", "voice")
+	musicAny := "(" + audioAny + " and not " + audioVoice + ")"
+	videoAny := attr("documentAttributeVideo")
+	videoRound := attrWithBool("documentAttributeVideo", "round_message")
+	videoNormal := "(" + videoAny + " and not " + videoRound + ")"
+	animated := attr("documentAttributeAnimated")
+	sticker := attr("documentAttributeSticker")
+
+	switch mediaType {
+	case mtproto.MEDIA_PHOTOS_ONLY:
+		return isPhoto, true
+	case mtproto.MEDIA_VIDEOS_ONLY:
+		return isDoc + " and " + videoNormal + " and not " + animated, true
+	case mtproto.MEDIA_PHOTOVIDEO:
+		return "(" + isPhoto + " or (" + isDoc + " and " + videoNormal + " and not " + animated + "))", true
+	case mtproto.MEDIA_FILE:
+		return isDoc + " and not (" + audioAny + " or " + videoAny + " or " + sticker + " or " + animated + ")", true
+	case mtproto.MEDIA_AUDIO:
+		return isDoc + " and (" + audioVoice + " or " + videoRound + ")", true
+	case mtproto.MEDIA_VOICE_FILE:
+		return isDoc + " and " + audioVoice, true
+	case mtproto.MEDIA_ROUND_FILE:
+		return isDoc + " and " + videoRound, true
+	case mtproto.MEDIA_MUSIC:
+		return isDoc + " and (" + musicAny + " or (" + mime + " like 'audio/%' and not " + audioVoice + "))", true
+	case mtproto.MEDIA_GIF:
+		return isDoc + " and (" + animated + " or " + mime + " = 'image/gif')", true
+	case mtproto.MEDIA_STICKER:
+		return isDoc + " and " + sticker, true
+	case mtproto.MEDIA_URL:
+		entities := "json_extract(message_data, '$.entities')"
+		entity := func(predicate string) string {
+			return "ifnull(json_contains(" + entities + ", json_object('predicate_name', '" + predicate + "')), 0) = 1"
+		}
+		return "(" + media + " = 'messageMediaWebPage' or " + entity("messageEntityUrl") + " or " + entity("messageEntityTextUrl") + " or " + entity("messageEntityEmail") + ")", true
+	case mtproto.MEDIA_CHAT_PHOTO:
+		return "json_unquote(json_extract(message_data, '$.action.predicate_name')) = 'messageActionChatEditPhoto'", true
+	case mtproto.MEDIA_PHONE_CALL:
+		return "json_unquote(json_extract(message_data, '$.action.predicate_name')) = 'messageActionPhoneCall'", true
+	default:
+		return "", false
+	}
+}
+
+func (s *Store) SearchByMediaType(ctx context.Context, channelId int64, minId int32, offsetId int32, mediaType int32, limit int32) ([]MessageDO, error) {
+	if limit <= 0 {
+		return []MessageDO{}, nil
+	}
+	cond, ok := mediaTypeCondition(mediaType)
+	if !ok {
 		return []MessageDO{}, nil
 	}
 	if offsetId <= 0 {
 		offsetId = 1<<31 - 1
 	}
-	ph := strings.TrimSuffix(strings.Repeat("?,", len(predicates)), ",")
-	args := []interface{}{channelId, offsetId, minId}
-	for _, p := range predicates {
-		args = append(args, p)
-	}
-	args = append(args, limit)
-	query := "select " + messageFields + ` from channel_messages where channel_id = ? and deleted = 0 and id < ? and id > ? and json_unquote(json_extract(message_data, '$.media.predicate_name')) in (` + ph + ") order by id desc limit ?"
+	query := "select " + messageFields + " from channel_messages where channel_id = ? and deleted = 0 and id < ? and id > ? and (" + cond + ") order by id desc limit ?"
 	var rows []MessageDO
-	if err := s.db.QueryRowsPartial(ctx, &rows, query, args...); err != nil {
+	if err := s.db.QueryRowsPartial(ctx, &rows, query, channelId, offsetId, minId, limit); err != nil {
 		return nil, err
 	}
 	if rows == nil {
@@ -612,21 +740,29 @@ func (s *Store) CountBySender(ctx context.Context, channelId int64, minId int32,
 	return r.Count, nil
 }
 
-func (s *Store) CountMessages(ctx context.Context, channelId int64, minId int32, mediaPredicates []string) (int32, error) {
+func (s *Store) CountMessages(ctx context.Context, channelId int64, minId int32) (int32, error) {
 	type row struct {
 		Count int32 `db:"count"`
 	}
 	r := &row{}
 	query := "select count(*) as count from channel_messages where channel_id = ? and deleted = 0 and id > ?"
-	args := []interface{}{channelId, minId}
-	if len(mediaPredicates) > 0 {
-		ph := strings.TrimSuffix(strings.Repeat("?,", len(mediaPredicates)), ",")
-		query += ` and json_unquote(json_extract(message_data, '$.media.predicate_name')) in (` + ph + ")"
-		for _, p := range mediaPredicates {
-			args = append(args, p)
-		}
+	if err := s.db.QueryRowPartial(ctx, r, query, channelId, minId); err != nil {
+		return 0, err
 	}
-	if err := s.db.QueryRowPartial(ctx, r, query, args...); err != nil {
+	return r.Count, nil
+}
+
+func (s *Store) CountMessagesByMediaType(ctx context.Context, channelId int64, minId int32, mediaType int32) (int32, error) {
+	cond, ok := mediaTypeCondition(mediaType)
+	if !ok {
+		return 0, nil
+	}
+	type row struct {
+		Count int32 `db:"count"`
+	}
+	r := &row{}
+	query := "select count(*) as count from channel_messages where channel_id = ? and deleted = 0 and id > ? and (" + cond + ")"
+	if err := s.db.QueryRowPartial(ctx, r, query, channelId, minId); err != nil {
 		return 0, err
 	}
 	return r.Count, nil
@@ -798,6 +934,8 @@ func HasAnyMention(msg *mtproto.Message) bool {
 }
 
 // MessageMentionsUser 判断消息是否显式提及指定用户。
+// 注意：messageEntityMention 的 TL 定义没有 user_id 字段，RemakeMessage 会把解析出的
+// 用户 ID 写入 UserId_INT64（复用字段），因此这里同时兼容两种 mention 实体。
 func MessageMentionsUser(msg *mtproto.Message, userId int64) bool {
 	if msg == nil || userId <= 0 {
 		return false

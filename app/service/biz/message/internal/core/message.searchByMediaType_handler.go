@@ -24,8 +24,8 @@ func (c *MessageCore) MessageSearchByMediaType(in *message.TLMessageSearchByMedi
 
 	if in.PeerType == mtproto.PEER_CHANNEL {
 		minId := c.channelMinId(in.UserId, in.PeerId, 0)
-		rows, err := c.svcCtx.Dao.ChannelStore.SearchByMediaPredicates(
-			c.ctx, in.PeerId, minId, in.Offset, channelMediaPredicates(in.MediaType), in.Limit)
+		rows, err := c.svcCtx.Dao.ChannelStore.SearchByMediaType(
+			c.ctx, in.PeerId, minId, in.Offset, in.MediaType, in.Limit)
 		if err != nil {
 			c.Logger.Errorf("message.searchByMediaType - error: %v", err)
 			return nil, err

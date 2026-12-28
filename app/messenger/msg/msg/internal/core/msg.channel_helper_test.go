@@ -108,3 +108,19 @@ func TestChannelMessageMentionsUser(t *testing.T) {
 		t.Fatal("nil message should not mention anyone")
 	}
 }
+
+func TestChannelMessageMentionsResolvedUsername(t *testing.T) {
+	msg := mtproto.MakeTLMessage(&mtproto.Message{
+		Message: "hi @alice",
+		Entities: []*mtproto.MessageEntity{
+			mtproto.MakeTLMessageEntityMention(&mtproto.MessageEntity{
+				Offset:       3,
+				Length:       6,
+				UserId_INT64: 7,
+			}).To_MessageEntity(),
+		},
+	}).To_Message()
+	if !channelMessageMentionsUser(msg, 7) {
+		t.Fatal("resolved messageEntityMention should mention target user")
+	}
+}
