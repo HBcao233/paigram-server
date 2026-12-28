@@ -40,9 +40,7 @@ func (d *Dao) GetOffsetIdBackwardHistoryMessages(ctx context.Context, userId int
 		if err != nil {
 			logChannelError(ctx, "GetOffsetIdBackwardHistoryMessages", peer.PeerId, err)
 		}
-		for i := range rows {
-			messages = append(messages, channelmsg.MakeMessageBox(userId, &rows[i]))
-		}
+		messages = append(messages, d.channelMessageBoxes(ctx, userId, peer.PeerId, rows)...)
 	}
 
 	messages = mtproto.ToSafeMessageBoxList(messages)
@@ -73,9 +71,7 @@ func (d *Dao) GetOffsetIdForwardHistoryMessages(ctx context.Context, userId int6
 		if err != nil {
 			logChannelError(ctx, "GetOffsetIdForwardHistoryMessages", peer.PeerId, err)
 		}
-		for i := range rows {
-			messages = append(messages, channelmsg.MakeMessageBox(userId, &rows[i]))
-		}
+		messages = append(messages, d.channelMessageBoxes(ctx, userId, peer.PeerId, rows)...)
 	}
 
 	messages = mtproto.ToSafeMessageBoxList(messages)
@@ -106,9 +102,7 @@ func (d *Dao) GetOffsetDateBackwardHistoryMessages(ctx context.Context, userId i
 		if err != nil {
 			logChannelError(ctx, "GetOffsetDateBackwardHistoryMessages", peer.PeerId, err)
 		}
-		for i := range rows {
-			messages = append(messages, channelmsg.MakeMessageBox(userId, &rows[i]))
-		}
+		messages = append(messages, d.channelMessageBoxes(ctx, userId, peer.PeerId, rows)...)
 	}
 
 	messages = mtproto.ToSafeMessageBoxList(messages)
@@ -139,9 +133,7 @@ func (d *Dao) GetOffsetDateForwardHistoryMessages(ctx context.Context, userId in
 		if err != nil {
 			logChannelError(ctx, "GetOffsetDateForwardHistoryMessages", peer.PeerId, err)
 		}
-		for i := range rows {
-			messages = append(messages, channelmsg.MakeMessageBox(userId, &rows[i]))
-		}
+		messages = append(messages, d.channelMessageBoxes(ctx, userId, peer.PeerId, rows)...)
 	}
 
 	messages = mtproto.ToSafeMessageBoxList(messages)
@@ -174,7 +166,11 @@ func (d *Dao) GetOffsetIdBackwardUnreadMentions(ctx context.Context, userId int6
 			logChannelError(ctx, "GetOffsetIdBackwardUnreadMentions", peer.PeerId, err)
 		}
 		for i := range rows {
-			messages = append(messages, channelmsg.MakeMessageBox(userId, &rows[i]))
+			msg := channelmsg.UnmarshalMessage(rows[i].MessageData)
+			if !channelmsg.MessageMentionsUser(msg, userId) {
+				continue
+			}
+			messages = append(messages, d.channelMessageBox(ctx, userId, peer.PeerId, &rows[i], nil))
 		}
 	}
 	return
@@ -205,10 +201,45 @@ func (d *Dao) GetOffsetIdForwardUnreadMentions(ctx context.Context, userId int64
 			logChannelError(ctx, "GetOffsetIdForwardUnreadMentions", peer.PeerId, err)
 		}
 		for i := range rows {
-			messages = append(messages, channelmsg.MakeMessageBox(userId, &rows[i]))
+			msg := channelmsg.UnmarshalMessage(rows[i].MessageData)
+			if !channelmsg.MessageMentionsUser(msg, userId) {
+				continue
+			}
+			messages = append(messages, d.channelMessageBox(ctx, userId, peer.PeerId, &rows[i], nil))
 		}
 	}
 	return
+}
+
+func (d *Dao) channelMessageBoxes(ctx context.Context, userId, channelId int64, rows []channelmsg.MessageDO) []*mtproto.MessageBox {
+	if len(rows) == 0 {
+		return nil
+	}
+	ids := make([]int32, 0, len(rows))
+	for i := range rows {
+		ids = append(ids, rows[i].Id)
+	}
+	readSet, err := d.ChannelStore.SelectReadContentIDs(ctx, channelId, userId, ids)
+	if err != nil {
+		logChannelError(ctx, "SelectReadContentIDs", channelId, err)
+		readSet = nil
+	}
+	boxes := make([]*mtproto.MessageBox, 0, len(rows))
+	for i := range rows {
+		boxes = append(boxes, d.channelMessageBox(ctx, userId, channelId, &rows[i], readSet))
+	}
+	return boxes
+}
+
+func (d *Dao) channelMessageBox(ctx context.Context, userId, channelId int64, row *channelmsg.MessageDO, readSet map[int32]struct{}) *mtproto.MessageBox {
+	box := channelmsg.MakeMessageBox(userId, row)
+	if box != nil && box.Message != nil {
+		if _, ok := readSet[row.Id]; ok {
+			box.Message.MediaUnread = false
+			box.MediaUnread = false
+		}
+	}
+	return box
 }
 
 func (d *Dao) channelHistoryMinId(ctx context.Context, userId, channelId int64, minId int32) int32 {

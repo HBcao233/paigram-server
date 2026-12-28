@@ -4,7 +4,8 @@ import (
 	"context"
 	"strconv"
 	"strings"
-	"time"
+
+	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
 
 	"github.com/teamgram/proto/mtproto"
 	"github.com/teamgram/teamgram-server/app/messenger/msg/msg/msg"
@@ -293,14 +294,7 @@ func (c *MsgCore) deleteChannelMessages(in *msg.TLMsgDeleteMessages) (*mtproto.M
 		return nil, err
 	}
 	// 更新所有成员会话的 top_message 到当前未删除的最大消息。
-	topId, _ := c.svcCtx.Dao.ChannelStore.MaxMessageID(c.ctx, in.PeerId)
-	for topId > 0 {
-		row, _ := c.svcCtx.Dao.ChannelStore.SelectByID(c.ctx, in.PeerId, topId)
-		if row != nil {
-			break
-		}
-		topId--
-	}
+	topId, _ := c.svcCtx.Dao.ChannelStore.MaxActiveMessageID(c.ctx, in.PeerId)
 	var date2 int64
 	if topId > 0 {
 		if row, _ := c.svcCtx.Dao.ChannelStore.SelectByID(c.ctx, in.PeerId, topId); row != nil {
@@ -349,18 +343,7 @@ func (c *MsgCore) updateChannelPinnedMessage(in *msg.TLMsgUpdatePinnedMessage) (
 	if row == nil {
 		return nil, mtproto.ErrMsgIdInvalid
 	}
-	allowed := m.IsCreator(in.UserId)
-	if !allowed {
-		if p, ok := m.GetChannelParticipant(in.UserId); ok {
-			if p.GetPredicateName() == mtproto.Predicate_channelParticipantAdmin &&
-				p.GetAdminRights().GetPinMessages() {
-				allowed = true
-			} else if rights := m.DefaultBannedRights(); rights == nil || rights.CanPinMessages(int32(time.Now().Unix())) {
-				allowed = row.SenderUserId == in.UserId
-			}
-		}
-	}
-	if !allowed {
+	if !c.canPinChannelMessages(m, in.UserId) {
 		return nil, mtproto.ErrChatAdminRequired
 	}
 	pts, err := c.svcCtx.Dao.UpdateChannelPinnedMessageV2(c.ctx, in.PeerId, in.Id, !in.GetUnpin())
@@ -400,6 +383,9 @@ func (c *MsgCore) unpinAllChannelMessages(in *msg.TLMsgUnpinAllMessages) (*mtpro
 	}
 	if !m.IsParticipant(in.UserId) {
 		return nil, mtproto.ErrChannelPrivate
+	}
+	if !c.canPinChannelMessages(m, in.UserId) {
+		return nil, mtproto.ErrChatAdminRequired
 	}
 	idList, pts, err := c.svcCtx.Dao.UnpinAllChannelMessagesV2(c.ctx, in.PeerId)
 	if err != nil {
@@ -577,19 +563,8 @@ func (c *MsgCore) readChannelMessageContents(in *msg.TLMsgReadMessageContents) (
 			mentionedRead = true
 		}
 	}
-	for _, id := range ids {
-		row, err2 := c.svcCtx.Dao.ChannelStore.SelectByID(c.ctx, in.PeerId, id)
-		if err2 != nil || row == nil {
-			continue
-		}
-		msgData := channelmsg.UnmarshalMessage(row.MessageData)
-		if msgData != nil && msgData.GetMediaUnread() {
-			msgData.MediaUnread = false
-			if data := channelmsg.MarshalMessage(msgData); data != "" {
-				_, _ = c.svcCtx.Dao.ChannelStore.UpdateMessageData(c.ctx, in.PeerId, id, data)
-			}
-		}
-	}
+	// 按用户记录已读内容，避免一个用户读取后影响其他成员的 media_unread 状态。
+	_ = c.svcCtx.Dao.ChannelStore.MarkContentsRead(c.ctx, in.PeerId, in.UserId, ids)
 
 	pts, _ := c.svcCtx.Dao.ChannelStore.SelectPts(c.ctx, in.PeerId)
 	if len(ids) == 0 {
@@ -629,6 +604,21 @@ func (c *MsgCore) readChannelMessageContents(in *msg.TLMsgReadMessageContents) (
 		Pts:      pts,
 		PtsCount: 0,
 	}).To_Messages_AffectedMessages(), nil
+}
+
+func (c *MsgCore) canPinChannelMessages(m *channelpb.MutableChannel, userId int64) bool {
+	if m == nil || !m.IsParticipant(userId) {
+		return false
+	}
+	if m.IsCreator(userId) {
+		return true
+	}
+	p, ok := m.GetChannelParticipant(userId)
+	if !ok {
+		return false
+	}
+	return p.GetPredicateName() == mtproto.Predicate_channelParticipantAdmin &&
+		p.GetAdminRights().GetPinMessages()
 }
 
 var _ = channelmsg.MarshalMessage

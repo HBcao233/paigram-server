@@ -45,6 +45,7 @@ func (c *ChannelsCore) joinChannel(inputChannel *mtproto.InputChannel) (*mtproto
 		return nil, err
 	}
 
+	c.ensureChannelDialog(selfId, m.Id())
 	return c.makeChannelUpdates(m, selfId, selfId, []int64{selfId}), nil
 }
 

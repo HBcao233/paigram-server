@@ -66,5 +66,7 @@ v2
 
 docs/specs
 
+server_public.pem
+
 .pending
 AGENTS.md

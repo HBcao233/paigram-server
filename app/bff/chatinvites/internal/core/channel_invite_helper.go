@@ -22,7 +22,9 @@ import (
 
 	"github.com/teamgram/proto/mtproto"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
+	"github.com/teamgram/teamgram-server/app/service/biz/dialog/dialog"
 	userpb "github.com/teamgram/teamgram-server/app/service/biz/user/user"
+	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
 func (c *ChatInvitesCore) importChannelInvite(hash string) (*mtproto.Updates, error) {
@@ -34,7 +36,31 @@ func (c *ChatInvitesCore) importChannelInvite(hash string) (*mtproto.Updates, er
 		c.Logger.Errorf("messages.importChatInvite - channel error: %v", err)
 		return nil, err
 	}
+	c.ensureChannelDialog(c.MD.UserId, m.Id())
 	return c.makeChannelUpdates(m, c.MD.UserId, []int64{c.MD.UserId}), nil
+}
+
+func (c *ChatInvitesCore) ensureChannelDialog(userId, channelId int64) {
+	if userId <= 0 || channelId <= 0 {
+		return
+	}
+	dlg, err := c.svcCtx.Dao.DialogClient.DialogGetDialogById(c.ctx, &dialog.TLDialogGetDialogById{
+		UserId:   userId,
+		PeerType: mtproto.PEER_CHANNEL,
+		PeerId:   channelId,
+	})
+	if err == nil && dlg != nil && dlg.Dialog != nil {
+		return
+	}
+	_, _ = c.svcCtx.Dao.DialogClient.DialogInsertOrUpdateDialog(c.ctx, &dialog.TLDialogInsertOrUpdateDialog{
+		UserId:      userId,
+		PeerType:    mtproto.PEER_CHANNEL,
+		PeerId:      channelId,
+		TopMessage:  wrapperspb.Int32(0),
+		Date2:       wrapperspb.Int64(time.Now().Unix()),
+		UnreadCount: wrapperspb.Int32(0),
+		UnreadMark:  false,
+	})
 }
 
 func (c *ChatInvitesCore) makeChannelUpdates(

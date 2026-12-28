@@ -38,18 +38,16 @@ func (c *MessagesCore) MessagesReadMentions(in *mtproto.TLMessagesReadMentions) 
 			PeerType: mtproto.PEER_CHANNEL,
 			PeerId:   peer.PeerId,
 		})
-		var reactions int32
 		if dlg != nil && dlg.Dialog != nil {
-			reactions = dlg.Dialog.GetUnreadReactionsCount()
+			_, _ = c.svcCtx.Dao.DialogClient.DialogUpdateUnreadCount(c.ctx, &dialog.TLDialogUpdateUnreadCount{
+				UserId:               c.MD.UserId,
+				PeerType:             mtproto.PEER_CHANNEL,
+				PeerId:               peer.PeerId,
+				UnreadCount:          wrapperspb.Int32(dlg.Dialog.GetUnreadCount()),
+				UnreadMentionsCount:  wrapperspb.Int32(0),
+				UnreadReactionsCount: wrapperspb.Int32(dlg.Dialog.GetUnreadReactionsCount()),
+			})
 		}
-		_, _ = c.svcCtx.Dao.DialogClient.DialogUpdateUnreadCount(c.ctx, &dialog.TLDialogUpdateUnreadCount{
-			UserId:               c.MD.UserId,
-			PeerType:             mtproto.PEER_CHANNEL,
-			PeerId:               peer.PeerId,
-			UnreadCount:          wrapperspb.Int32(0),
-			UnreadMentionsCount:  wrapperspb.Int32(0),
-			UnreadReactionsCount: wrapperspb.Int32(reactions),
-		})
 	}
 	return mtproto.MakeTLMessagesAffectedHistory(&mtproto.Messages_AffectedHistory{
 		Pts:      pts,

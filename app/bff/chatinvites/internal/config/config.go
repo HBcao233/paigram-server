@@ -28,6 +28,7 @@ type Config struct {
 	UserClient    zrpc.RpcClientConf
 	ChatClient    zrpc.RpcClientConf
 	ChannelClient zrpc.RpcClientConf
+	DialogClient  zrpc.RpcClientConf
 	MsgClient     zrpc.RpcClientConf
 	SyncClient    *kafka.KafkaProducerConf
 }

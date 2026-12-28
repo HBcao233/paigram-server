@@ -78,13 +78,13 @@ func (c *MessageCore) MessageSearchV2(in *message.TLMessageSearchV2) (*mtproto.M
 	var count int32
 	if in.PeerType == mtproto.PEER_CHANNEL {
 		minId := c.channelMinId(in.UserId, in.PeerId, in.MinId)
-		rows, err := c.svcCtx.Dao.ChannelStore.SearchBySender(c.ctx, in.PeerId, minId, offset, in.FromId, in.Limit)
+		rows, err := c.svcCtx.Dao.ChannelStore.SearchBySender(c.ctx, in.PeerId, minId, offset, in.FromId, in.Q, in.MinDate, in.MaxDate, in.Limit)
 		if err != nil {
 			c.Logger.Errorf("message.searchV2 - error: %v", err)
 			return nil, err
 		}
 		boxList = c.makeChannelMessageBoxList(in.UserId, rows)
-		count, _ = c.svcCtx.Dao.ChannelStore.CountBySender(c.ctx, in.PeerId, minId, in.FromId)
+		count, _ = c.svcCtx.Dao.ChannelStore.CountBySender(c.ctx, in.PeerId, minId, in.FromId, in.Q, in.MinDate, in.MaxDate)
 	} else {
 		dialogId := mtproto.MakeDialogId(in.UserId, in.PeerType, in.PeerId)
 		c.svcCtx.Dao.MessagesDAO.SelectBackwardBySendUserIdOffsetIdLimitWithCB(

@@ -85,6 +85,9 @@ func (c *DialogsCore) MessagesSetTyping(in *mtproto.TLMessagesSetTyping) (*mtpro
 		if !m.IsParticipant(c.MD.UserId) {
 			return nil, mtproto.ErrChannelPrivate
 		}
+		if err := checkChannelTypingPermission(m, c.MD.UserId, date); err != nil {
+			return nil, err
+		}
 		updates := mtproto.MakeTLUpdateShort(&mtproto.Updates{
 			Update: mtproto.MakeTLUpdateChannelUserTyping(&mtproto.Update{
 				ChannelId: peer.PeerId,
@@ -106,4 +109,24 @@ func (c *DialogsCore) MessagesSetTyping(in *mtproto.TLMessagesSetTyping) (*mtpro
 	}
 
 	return mtproto.BoolTrue, nil
+}
+
+func checkChannelTypingPermission(m *channelpb.MutableChannel, userId int64, now int32) error {
+	p, ok := m.GetChannelParticipant(userId)
+	if !ok {
+		return mtproto.ErrChannelPrivate
+	}
+	if p.GetBannedRights() != nil && p.GetBannedRights().GetSendMessages() && now < p.GetBannedRights().GetUntilDate() {
+		return mtproto.ErrChatWriteForbidden
+	}
+	if p.GetPredicateName() != mtproto.Predicate_channelParticipantCreator &&
+		p.GetPredicateName() != mtproto.Predicate_channelParticipantAdmin {
+		if rights := m.DefaultBannedRights(); rights != nil && rights.GetSendMessages() && now < rights.GetUntilDate() {
+			return mtproto.ErrChatWriteForbidden
+		}
+	}
+	if !m.Megagroup() && !m.IsAdmin(userId) {
+		return mtproto.ErrChatWriteForbidden
+	}
+	return nil
 }

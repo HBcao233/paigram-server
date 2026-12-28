@@ -47,7 +47,7 @@ func (c *MessagesCore) MessagesGetSearchResultsPositions(in *mtproto.TLMessagesG
 			})
 		}
 		return mtproto.MakeTLMessagesSearchResultsPositions(&mtproto.Messages_SearchResultsPositions{
-			Count:     int32(len(positions)),
+			Count:     c.getChannelSearchCount(peer.PeerId, in.GetFilter()),
 			Positions: positions,
 		}).To_Messages_SearchResultsPositions(), nil
 	}

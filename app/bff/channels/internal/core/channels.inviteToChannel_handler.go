@@ -81,6 +81,9 @@ func (c *ChannelsCore) inviteToChannel(
 		return nil, err
 	}
 
+	for _, userId := range userIds {
+		c.ensureChannelDialog(userId, channelId)
+	}
 	return c.makeChannelUpdates(m, selfId, selfId, userIds), nil
 }
 

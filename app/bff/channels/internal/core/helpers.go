@@ -22,8 +22,10 @@ import (
 
 	"github.com/teamgram/proto/mtproto"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
+	"github.com/teamgram/teamgram-server/app/service/biz/dialog/dialog"
 	userpb "github.com/teamgram/teamgram-server/app/service/biz/user/user"
 	mediapb "github.com/teamgram/teamgram-server/app/service/media/media"
+	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
 func (c *ChannelsCore) selfId() int64 {
@@ -219,6 +221,29 @@ func (c *ChannelsCore) makeChannelUpdates(
 		chats = append(chats, chat)
 	}
 	return mtproto.MakeUpdatesByUpdatesUsersChats(users, chats, updates...)
+}
+
+func (c *ChannelsCore) ensureChannelDialog(userId, channelId int64) {
+	if userId <= 0 || channelId <= 0 {
+		return
+	}
+	dlg, err := c.svcCtx.Dao.DialogClient.DialogGetDialogById(c.ctx, &dialog.TLDialogGetDialogById{
+		UserId:   userId,
+		PeerType: mtproto.PEER_CHANNEL,
+		PeerId:   channelId,
+	})
+	if err == nil && dlg != nil && dlg.Dialog != nil {
+		return
+	}
+	_, _ = c.svcCtx.Dao.DialogClient.DialogInsertOrUpdateDialog(c.ctx, &dialog.TLDialogInsertOrUpdateDialog{
+		UserId:      userId,
+		PeerType:    mtproto.PEER_CHANNEL,
+		PeerId:      channelId,
+		TopMessage:  wrapperspb.Int32(0),
+		Date2:       wrapperspb.Int64(time.Now().Unix()),
+		UnreadCount: wrapperspb.Int32(0),
+		UnreadMark:  false,
+	})
 }
 
 func (c *ChannelsCore) resolveInputChatPhoto(chatPhoto *mtproto.InputChatPhoto) (*mtproto.Photo, error) {

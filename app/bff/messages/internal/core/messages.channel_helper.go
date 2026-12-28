@@ -142,6 +142,31 @@ func (c *MessagesCore) getChannelMessagesByIDs(ids []int32) []*mtproto.MessageBo
 	return boxes
 }
 
+func channelSearchMediaType(filterType mtproto.MessagesFilterType) int32 {
+	switch filterType {
+	case mtproto.FilterPhotos:
+		return mtproto.MEDIA_PHOTOS_ONLY
+	case mtproto.FilterVideo:
+		return mtproto.MEDIA_VIDEOS_ONLY
+	case mtproto.FilterPhotoVideo:
+		return mtproto.MEDIA_PHOTOVIDEO
+	case mtproto.FilterDocument:
+		return mtproto.MEDIA_FILE
+	case mtproto.FilterUrl:
+		return mtproto.MEDIA_URL
+	case mtproto.FilterGif:
+		return mtproto.MEDIA_GIF
+	case mtproto.FilterMusic:
+		return mtproto.MEDIA_MUSIC
+	case mtproto.FilterRoundVoice:
+		return mtproto.MEDIA_AUDIO
+	case mtproto.FilterChatPhotos:
+		return mtproto.MEDIA_CHAT_PHOTO
+	default:
+		return 0
+	}
+}
+
 func (c *MessagesCore) getChannelSearchBoxes(channelId int64, filter *mtproto.MessagesFilter, offsetId, limit int32) []*mtproto.MessageBox {
 	if limit <= 0 || limit > 100 {
 		limit = 100
@@ -153,33 +178,25 @@ func (c *MessagesCore) getChannelSearchBoxes(channelId int64, filter *mtproto.Me
 			PeerType: mtproto.PEER_CHANNEL,
 			PeerId:   channelId,
 		})
-		if err == nil && res != nil {
-			return res.BoxList
+		if err != nil || res == nil {
+			return nil
 		}
-		return nil
+		boxes := make([]*mtproto.MessageBox, 0, limit)
+		for _, box := range res.BoxList {
+			if box == nil || box.Message == nil {
+				continue
+			}
+			if offsetId > 0 && box.MessageId >= offsetId {
+				continue
+			}
+			boxes = append(boxes, box)
+			if len(boxes) >= int(limit) {
+				break
+			}
+		}
+		return boxes
 	}
-	var mediaType int32
-	switch filterType {
-	case mtproto.FilterPhotos:
-		mediaType = mtproto.MEDIA_PHOTOS_ONLY
-	case mtproto.FilterVideo:
-		mediaType = mtproto.MEDIA_VIDEOS_ONLY
-	case mtproto.FilterPhotoVideo:
-		mediaType = mtproto.MEDIA_PHOTOVIDEO
-	case mtproto.FilterDocument:
-		mediaType = mtproto.MEDIA_FILE
-	case mtproto.FilterUrl:
-		mediaType = mtproto.MEDIA_URL
-	case mtproto.FilterGif:
-		mediaType = mtproto.MEDIA_GIF
-	case mtproto.FilterMusic:
-		mediaType = mtproto.MEDIA_MUSIC
-	case mtproto.FilterRoundVoice:
-		mediaType = mtproto.MEDIA_AUDIO
-	case mtproto.FilterChatPhotos:
-		mediaType = mtproto.MEDIA_CHAT_PHOTO
-	}
-	if mediaType != 0 {
+	if mediaType := channelSearchMediaType(filterType); mediaType != 0 {
 		res, err := c.svcCtx.Dao.MessageClient.MessageSearchByMediaType(c.ctx, &message.TLMessageSearchByMediaType{
 			UserId:    c.MD.UserId,
 			PeerType:  mtproto.PEER_CHANNEL,
@@ -204,6 +221,42 @@ func (c *MessagesCore) getChannelSearchBoxes(channelId int64, filter *mtproto.Me
 		return res.GetDatas()
 	}
 	return nil
+}
+
+func (c *MessagesCore) getChannelSearchCount(channelId int64, filter *mtproto.MessagesFilter) int32 {
+	filterType := mtproto.FromMessagesFilter(filter)
+	if filterType == mtproto.FilterPinned {
+		res, err := c.svcCtx.Dao.MessageClient.MessageSearchByPinned(c.ctx, &message.TLMessageSearchByPinned{
+			UserId:   c.MD.UserId,
+			PeerType: mtproto.PEER_CHANNEL,
+			PeerId:   channelId,
+		})
+		if err == nil && res != nil {
+			return int32(len(res.BoxList))
+		}
+		return 0
+	}
+	if mediaType := channelSearchMediaType(filterType); mediaType != 0 {
+		cnt, err := c.svcCtx.Dao.MessageClient.MessageGetSearchCounter(c.ctx, &message.TLMessageGetSearchCounter{
+			UserId:    c.MD.UserId,
+			PeerType:  mtproto.PEER_CHANNEL,
+			PeerId:    channelId,
+			MediaType: mediaType,
+		})
+		if err == nil && cnt != nil {
+			return cnt.V
+		}
+		return 0
+	}
+	cnt, err := c.svcCtx.Dao.MessageClient.MessageGetHistoryMessagesCount(c.ctx, &message.TLMessageGetHistoryMessagesCount{
+		UserId:   c.MD.UserId,
+		PeerType: mtproto.PEER_CHANNEL,
+		PeerId:   channelId,
+	})
+	if err == nil && cnt != nil {
+		return cnt.V
+	}
+	return 0
 }
 
 func (c *MessagesCore) getChannelChatsByIds(ids ...int64) []*mtproto.Chat {

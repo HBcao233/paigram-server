@@ -57,5 +57,6 @@ func (c *ChannelsCore) ChannelsCreateChannel(in *mtproto.TLChannelsCreateChannel
 		return nil, err
 	}
 
+	c.ensureChannelDialog(selfId, m.Id())
 	return c.makeChannelUpdates(m, selfId, selfId, []int64{selfId}), nil
 }

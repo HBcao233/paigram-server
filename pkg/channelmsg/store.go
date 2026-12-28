@@ -169,16 +169,18 @@ func (s *Store) rangeWhere(alias, order string, date bool) string {
 		alias += "."
 	}
 	base := alias + "channel_id = ? and " + alias + "deleted = 0"
-	if order == "backward" {
-		base += " and " + alias + "id < ?"
-	} else {
-		base += " and " + alias + "id >= ?"
-	}
 	if date {
+		// 按日期游标分页时，游标只作用于 date2，不能当作消息 ID 使用。
 		if order == "backward" {
 			base += " and " + alias + "date2 < ?"
 		} else {
 			base += " and " + alias + "date2 >= ?"
+		}
+	} else {
+		if order == "backward" {
+			base += " and " + alias + "id < ?"
+		} else {
+			base += " and " + alias + "id >= ?"
 		}
 	}
 	base += " and " + alias + "id > ?"
@@ -202,9 +204,6 @@ func (s *Store) selectRange(ctx context.Context, channelId int64, order string, 
 	where := s.rangeWhere("", order, date)
 	query := "select " + messageFields + " from channel_messages where " + where
 	args := []interface{}{channelId, cursor}
-	if date {
-		args = append(args, cursor)
-	}
 	args = append(args, minId, maxId, maxId, limit)
 	var rows []MessageDO
 	if err := s.db.QueryRowsPartial(ctx, &rows, query, args...); err != nil {
@@ -424,6 +423,52 @@ func (s *Store) MaxMessageID(ctx context.Context, channelId int64) (int32, error
 	return r.MaxId, nil
 }
 
+// MaxActiveMessageID 返回尚未软删除的最大消息 ID，用于删除消息后重算会话 top_message。
+func (s *Store) MaxActiveMessageID(ctx context.Context, channelId int64) (int32, error) {
+	type row struct {
+		MaxId int32 `db:"max_id"`
+	}
+	r := &row{}
+	if err := s.db.QueryRowPartial(ctx, r,
+		"select ifnull(max(id), 0) as max_id from channel_messages where channel_id = ? and deleted = 0",
+		channelId); err != nil {
+		return 0, err
+	}
+	return r.MaxId, nil
+}
+
+// MarkContentsRead 记录某个用户在频道中已读某条消息的媒体/内容。
+func (s *Store) MarkContentsRead(ctx context.Context, channelId, userId int64, ids []int32) error {
+	for _, id := range ids {
+		if id <= 0 {
+			continue
+		}
+		if _, err := s.db.Exec(ctx,
+			"insert ignore into channel_read_contents(channel_id, user_id, message_id) values (?, ?, ?)",
+			channelId, userId, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// SelectReadContentIDs 查询某个用户在指定消息集合中已读的内容 ID。
+func (s *Store) SelectReadContentIDs(ctx context.Context, channelId, userId int64, ids []int32) (map[int32]struct{}, error) {
+	res := make(map[int32]struct{}, len(ids))
+	if len(ids) == 0 {
+		return res, nil
+	}
+	query := fmt.Sprintf("select message_id from channel_read_contents where channel_id = ? and user_id = ? and message_id in (%s)", sqlx.InInt32List(ids))
+	var rows []int32
+	if err := s.db.QueryRowsPartial(ctx, &rows, query, channelId, userId); err != nil {
+		return nil, err
+	}
+	for _, id := range rows {
+		res[id] = struct{}{}
+	}
+	return res, nil
+}
+
 func (s *Store) MentionedUnread(ctx context.Context, channelId int64, minId, offsetId, maxId, limit int32, forward bool) ([]MessageDO, error) {
 	if limit <= 0 {
 		return []MessageDO{}, nil
@@ -488,16 +533,31 @@ func (s *Store) SearchByMediaPredicates(ctx context.Context, channelId int64, mi
 	return rows, nil
 }
 
-func (s *Store) SearchBySender(ctx context.Context, channelId int64, minId, offsetId int32, senderId int64, limit int32) ([]MessageDO, error) {
+func (s *Store) SearchBySender(ctx context.Context, channelId int64, minId, offsetId int32, senderId int64, q string, minDate, maxDate int32, limit int32) ([]MessageDO, error) {
 	if limit <= 0 {
 		return []MessageDO{}, nil
 	}
 	if offsetId <= 0 {
 		offsetId = 1<<31 - 1
 	}
-	query := "select " + messageFields + " from channel_messages where channel_id = ? and deleted = 0 and id < ? and id > ? and sender_user_id = ? order by id desc limit ?"
+	query := "select " + messageFields + " from channel_messages where channel_id = ? and deleted = 0 and id < ? and id > ? and sender_user_id = ?"
+	args := []interface{}{channelId, offsetId, minId, senderId}
+	if q != "" {
+		query += " and json_unquote(json_extract(message_data, '$.message')) like ?"
+		args = append(args, "%"+q+"%")
+	}
+	if minDate > 0 {
+		query += " and date2 >= ?"
+		args = append(args, int64(minDate))
+	}
+	if maxDate > 0 {
+		query += " and date2 <= ?"
+		args = append(args, int64(maxDate))
+	}
+	query += " order by id desc limit ?"
+	args = append(args, limit)
 	var rows []MessageDO
-	if err := s.db.QueryRowsPartial(ctx, &rows, query, channelId, offsetId, minId, senderId, limit); err != nil {
+	if err := s.db.QueryRowsPartial(ctx, &rows, query, args...); err != nil {
 		return nil, err
 	}
 	if rows == nil {
@@ -506,14 +566,26 @@ func (s *Store) SearchBySender(ctx context.Context, channelId int64, minId, offs
 	return rows, nil
 }
 
-func (s *Store) CountBySender(ctx context.Context, channelId int64, minId int32, senderId int64) (int32, error) {
+func (s *Store) CountBySender(ctx context.Context, channelId int64, minId int32, senderId int64, q string, minDate, maxDate int32) (int32, error) {
 	type row struct {
 		Count int32 `db:"count"`
 	}
 	r := &row{}
-	if err := s.db.QueryRowPartial(ctx, r,
-		"select count(*) as count from channel_messages where channel_id = ? and deleted = 0 and id > ? and sender_user_id = ?",
-		channelId, minId, senderId); err != nil {
+	query := "select count(*) as count from channel_messages where channel_id = ? and deleted = 0 and id > ? and sender_user_id = ?"
+	args := []interface{}{channelId, minId, senderId}
+	if q != "" {
+		query += " and json_unquote(json_extract(message_data, '$.message')) like ?"
+		args = append(args, "%"+q+"%")
+	}
+	if minDate > 0 {
+		query += " and date2 >= ?"
+		args = append(args, int64(minDate))
+	}
+	if maxDate > 0 {
+		query += " and date2 <= ?"
+		args = append(args, int64(maxDate))
+	}
+	if err := s.db.QueryRowPartial(ctx, r, query, args...); err != nil {
 		return 0, err
 	}
 	return r.Count, nil
@@ -683,6 +755,19 @@ func HasAnyMention(msg *mtproto.Message) bool {
 	for _, entity := range msg.GetEntities() {
 		switch entity.GetPredicateName() {
 		case "messageEntityMention", "messageEntityMentionName":
+			return true
+		}
+	}
+	return false
+}
+
+// MessageMentionsUser 判断消息是否显式提及指定用户。
+func MessageMentionsUser(msg *mtproto.Message, userId int64) bool {
+	if msg == nil || userId <= 0 {
+		return false
+	}
+	for _, entity := range msg.GetEntities() {
+		if entity.GetPredicateName() == "messageEntityMentionName" && entity.UserId_INT64 == userId {
 			return true
 		}
 	}

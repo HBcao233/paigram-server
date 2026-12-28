@@ -1,6 +1,8 @@
 package core
 
 import (
+	"fmt"
+	gosync "sync"
 	"time"
 
 	"github.com/teamgram/proto/mtproto"
@@ -80,6 +82,8 @@ func (c *MsgCore) channelUsers(selfId int64, msg *mtproto.Message) []*mtproto.Us
 	return users.GetUserListByIdList(selfId, idHelper.UserIdList...)
 }
 
+var channelDialogLocks gosync.Map
+
 func (c *MsgCore) updateChannelDialog(
 	userId, channelId int64,
 	topMessage int32,
@@ -88,6 +92,12 @@ func (c *MsgCore) updateChannelDialog(
 	mentioned bool,
 	markRead bool,
 ) {
+	lockKey := fmt.Sprintf("%d:%d", userId, channelId)
+	lockValue, _ := channelDialogLocks.LoadOrStore(lockKey, &gosync.Mutex{})
+	lock := lockValue.(*gosync.Mutex)
+	lock.Lock()
+	defer lock.Unlock()
+
 	existing, err := c.svcCtx.Dao.DialogClient.DialogGetDialogById(c.ctx, &dialog.TLDialogGetDialogById{
 		UserId:   userId,
 		PeerType: mtproto.PEER_CHANNEL,

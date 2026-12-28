@@ -15,8 +15,27 @@ func (c *MessageCore) channelMinId(userId, channelId int64, minId int32) int32 {
 
 func (c *MessageCore) makeChannelMessageBoxList(userId int64, rows []channelmsg.MessageDO) []*mtproto.MessageBox {
 	boxList := make([]*mtproto.MessageBox, 0, len(rows))
+	if len(rows) == 0 {
+		return boxList
+	}
+	ids := make([]int32, 0, len(rows))
 	for i := range rows {
-		boxList = append(boxList, channelmsg.MakeMessageBox(userId, &rows[i]))
+		ids = append(ids, rows[i].Id)
+	}
+	channelId := rows[0].ChannelId
+	readSet, err := c.svcCtx.Dao.ChannelStore.SelectReadContentIDs(c.ctx, channelId, userId, ids)
+	if err != nil {
+		readSet = nil
+	}
+	for i := range rows {
+		box := channelmsg.MakeMessageBox(userId, &rows[i])
+		if box != nil && box.Message != nil {
+			if _, ok := readSet[rows[i].Id]; ok {
+				box.Message.MediaUnread = false
+				box.MediaUnread = false
+			}
+		}
+		boxList = append(boxList, box)
 	}
 	return boxList
 }

@@ -35,7 +35,25 @@ func (c *MessagesCore) MessagesGetSearchResultsCalendar(in *mtproto.TLMessagesGe
 		if _, err := c.loadParticipantChannel(peer.PeerId); err != nil {
 			return nil, err
 		}
-		boxes := c.getChannelSearchBoxes(peer.PeerId, in.GetFilter(), 0, 100)
+		var boxes []*mtproto.MessageBox
+		offsetId := int32(0)
+		for page := 0; page < 100; page++ {
+			pageBoxes := c.getChannelSearchBoxes(peer.PeerId, in.GetFilter(), offsetId, 100)
+			if len(pageBoxes) == 0 {
+				break
+			}
+			boxes = append(boxes, pageBoxes...)
+			minId := int32(0)
+			for _, box := range pageBoxes {
+				if box != nil && box.MessageId > 0 && (minId == 0 || box.MessageId < minId) {
+					minId = box.MessageId
+				}
+			}
+			if minId <= 1 {
+				break
+			}
+			offsetId = minId
+		}
 		sort.Slice(boxes, func(i, j int) bool {
 			return boxes[i].MessageId < boxes[j].MessageId
 		})
