@@ -79,6 +79,49 @@ func TestChannelDifferenceFirstPtsTooOld(t *testing.T) {
 	}
 }
 
+func TestFindChannelPtsUpdateGap(t *testing.T) {
+	if idx := findChannelPtsUpdateGap([]channelmsg.PtsUpdateDO{
+		{Pts: 11, PtsCount: 1},
+		{Pts: 12, PtsCount: 1},
+	}, 10); idx != -1 {
+		t.Fatalf("contiguous updates should not have gap, got %d", idx)
+	}
+
+	if idx := findChannelPtsUpdateGap([]channelmsg.PtsUpdateDO{
+		{Pts: 12, PtsCount: 2},
+		{Pts: 13, PtsCount: 1},
+	}, 10); idx != -1 {
+		t.Fatalf("multi-pts update should not have gap, got %d", idx)
+	}
+
+	if idx := findChannelPtsUpdateGap([]channelmsg.PtsUpdateDO{
+		{Pts: 11, PtsCount: 1},
+		{Pts: 11, PtsCount: 0},
+		{Pts: 12, PtsCount: 1},
+	}, 10); idx != -1 {
+		t.Fatalf("grouped updates sharing pts should not have gap, got %d", idx)
+	}
+
+	if idx := findChannelPtsUpdateGap([]channelmsg.PtsUpdateDO{
+		{Pts: 12, PtsCount: 1},
+	}, 10); idx != 0 {
+		t.Fatalf("gap before first row should be detected at 0, got %d", idx)
+	}
+
+	if idx := findChannelPtsUpdateGap([]channelmsg.PtsUpdateDO{
+		{Pts: 11, PtsCount: 1},
+		{Pts: 13, PtsCount: 1},
+	}, 10); idx != 1 {
+		t.Fatalf("internal gap should be detected at 1, got %d", idx)
+	}
+
+	if idx := findChannelPtsUpdateGap([]channelmsg.PtsUpdateDO{
+		{Pts: 11, PtsCount: 0},
+	}, 10); idx != 0 {
+		t.Fatalf("missing pts_count must be treated as a gap, got %d", idx)
+	}
+}
+
 func TestDecodeChannelPtsUpdates(t *testing.T) {
 	c := New(context.Background(), nil)
 	newMsgUpdate := mtproto.MakeTLUpdateNewChannelMessage(&mtproto.Update{

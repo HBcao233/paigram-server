@@ -241,10 +241,27 @@ func (d *Dao) UnpinAllChannelMessagesV2(ctx context.Context, channelId int64) ([
 	)
 	tR := sqlx.TxWrapper(ctx, d.DB, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
 		// 与其它频道写路径保持相同锁顺序：先锁 channel_pts，再操作消息行。
-		lockedPts, err := d.ChannelStore.LockPtsTx(tx, channelId)
+		// 无 pinned 消息时不创建缺失的 channel_pts 行，保持 no-op 语义。
+		lockedPts, hasPts, err := d.ChannelStore.LockPtsIfExistsTx(tx, channelId)
 		if err != nil {
 			result.Err = err
 			return
+		}
+		if !hasPts {
+			hasPinned, err2 := d.ChannelStore.HasPinnedMessagesTx(tx, channelId)
+			if err2 != nil {
+				result.Err = err2
+				return
+			}
+			if !hasPinned {
+				pts = 0
+				return
+			}
+			lockedPts, err = d.ChannelStore.LockPtsTx(tx, channelId)
+			if err != nil {
+				result.Err = err
+				return
+			}
 		}
 		idList, err = d.ChannelStore.SelectPinnedIDsForUpdateTx(tx, channelId)
 		if err != nil {
@@ -256,7 +273,7 @@ func (d *Dao) UnpinAllChannelMessagesV2(ctx context.Context, channelId int64) ([
 			return
 		}
 		ptsCount := int32(len(idList))
-		pts, err = d.ChannelStore.IncrementPtsByTx(tx, channelId, ptsCount)
+		pts, err = d.ChannelStore.AddLockedPtsTx(tx, channelId, lockedPts, ptsCount)
 		if err != nil {
 			result.Err = err
 			return

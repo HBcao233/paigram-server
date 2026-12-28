@@ -124,20 +124,40 @@ func (s *Store) LockPtsTx(tx *sqlx.Tx, channelId int64) (int32, error) {
 	return r.Pts, nil
 }
 
+// LockPtsIfExistsTx 只锁定已存在的 channel_pts 行，不创建新行。
+func (s *Store) LockPtsIfExistsTx(tx *sqlx.Tx, channelId int64) (int32, bool, error) {
+	type row struct {
+		Pts int32 `db:"pts"`
+	}
+	r := &row{}
+	if err := tx.QueryRowPartial(r, "select pts from channel_pts where channel_id = ? for update", channelId); err != nil {
+		if errors.Is(err, sqlx.ErrNotFound) {
+			return 0, false, nil
+		}
+		return 0, false, err
+	}
+	return r.Pts, true, nil
+}
+
 func (s *Store) IncrementPtsTx(tx *sqlx.Tx, channelId int64) (int32, error) {
 	return s.IncrementPtsByTx(tx, channelId, 1)
 }
 
 func (s *Store) IncrementPtsByTx(tx *sqlx.Tx, channelId int64, ptsCount int32) (int32, error) {
-	if ptsCount <= 0 {
-		ptsCount = 1
-	}
 	pts, err := s.LockPtsTx(tx, channelId)
 	if err != nil {
 		return 0, err
 	}
+	return s.AddLockedPtsTx(tx, channelId, pts, ptsCount)
+}
+
+// AddLockedPtsTx 在调用方已锁定 channel_pts 行后原子推进 pts。
+func (s *Store) AddLockedPtsTx(tx *sqlx.Tx, channelId, pts, ptsCount int32) (int32, error) {
+	if ptsCount <= 0 {
+		ptsCount = 1
+	}
 	pts += ptsCount
-	if _, err = tx.Exec("update channel_pts set pts = ? where channel_id = ?", pts, channelId); err != nil {
+	if _, err := tx.Exec("update channel_pts set pts = ? where channel_id = ?", pts, channelId); err != nil {
 		return 0, err
 	}
 	return pts, nil
@@ -380,6 +400,20 @@ func (s *Store) SelectPinnedIDs(ctx context.Context, channelId int64, minId int3
 		ids = []int32{}
 	}
 	return ids, nil
+}
+
+func (s *Store) HasPinnedMessagesTx(tx *sqlx.Tx, channelId int64) (bool, error) {
+	type row struct {
+		Id int32 `db:"id"`
+	}
+	r := &row{}
+	if err := tx.QueryRowPartial(r, "select id from channel_messages where channel_id = ? and deleted = 0 and pinned = 1 limit 1", channelId); err != nil {
+		if errors.Is(err, sqlx.ErrNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
 }
 
 func (s *Store) SelectPinnedIDsForUpdateTx(tx *sqlx.Tx, channelId int64) ([]int32, error) {

@@ -46,6 +46,24 @@ func channelDifferenceFirstPtsTooOld(first *channelmsg.PtsUpdateDO, requestedPts
 	return startPts > requestedPts
 }
 
+// findChannelPtsUpdateGap 返回第一个会跳过缺失 pts 区间的行下标，连续时返回 -1。
+func findChannelPtsUpdateGap(rows []channelmsg.PtsUpdateDO, requestedPts int32) int {
+	lastPts := requestedPts
+	for i, row := range rows {
+		startPts := row.Pts
+		if row.PtsCount > 0 {
+			startPts = row.Pts - row.PtsCount
+		}
+		if startPts > lastPts {
+			return i
+		}
+		if row.Pts > lastPts {
+			lastPts = row.Pts
+		}
+	}
+	return -1
+}
+
 func (c *UpdatesCore) decodeChannelPtsUpdates(rows []channelmsg.PtsUpdateDO) ([]*mtproto.Message, []*mtproto.Update, error) {
 	newMessages := make([]*mtproto.Message, 0)
 	otherUpdates := make([]*mtproto.Update, 0)
@@ -129,11 +147,12 @@ func (c *UpdatesCore) UpdatesGetChannelDifferenceV2(in *updates.TLUpdatesGetChan
 		// slice that can never advance.
 		return updates.MakeChannelDifferenceTooLong(currentPts), nil
 	}
-	if channelDifferenceFirstPtsTooOld(&rows[0], in.Pts) {
+	if gapIndex := findChannelPtsUpdateGap(rows, in.Pts); gapIndex >= 0 {
 		// Rows may have been pruned after SelectFirstPtsUpdate, or the log may
 		// contain a hole. Never advance the client past missing updates.
-		c.Logger.Errorf("updates.getChannelDifferenceV2 - update log gap(%d, %d, first %d/%d)",
-			in.ChannelId, in.Pts, rows[0].Pts, rows[0].PtsCount)
+		gap := rows[gapIndex]
+		c.Logger.Errorf("updates.getChannelDifferenceV2 - update log gap(%d, %d, at %d, pts %d/%d)",
+			in.ChannelId, in.Pts, gapIndex, gap.Pts, gap.PtsCount)
 		return updates.MakeChannelDifferenceTooLong(currentPts), nil
 	}
 
@@ -174,6 +193,10 @@ func (c *UpdatesCore) UpdatesGetChannelDifferenceV2(in *updates.TLUpdatesGetChan
 		}
 		if len(more) == 0 {
 			// Updates between lastPts and currentPts are missing from the log.
+			return updates.MakeChannelDifferenceTooLong(currentPts), nil
+		}
+		if findChannelPtsUpdateGap(more, lastPts) >= 0 {
+			c.Logger.Errorf("updates.getChannelDifferenceV2 - update log gap after %d(%d)", in.ChannelId, lastPts)
 			return updates.MakeChannelDifferenceTooLong(currentPts), nil
 		}
 	}
