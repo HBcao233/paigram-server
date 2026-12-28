@@ -21,10 +21,10 @@ func NewChannelParticipantsDAO(db *sqlx.DB) *ChannelParticipantsDAO {
 	return &ChannelParticipantsDAO{db: db}
 }
 
-const channelParticipantFields = "id, channel_id, user_id, participant_type, admin_rights, banned_rights, joined_at, available_min_id, left_at, kicked_at, inviter_user_id, is_bot, rank, state, date2"
+const channelParticipantFields = "id, channel_id, user_id, participant_type, admin_rights, banned_rights, joined_at, available_min_id, left_at, kicked_at, inviter_user_id, is_bot, `rank`, state, date2"
 
 func (dao *ChannelParticipantsDAO) Insert(ctx context.Context, do *dataobject.ChannelParticipantsDO) (lastInsertId, rowsAffected int64, err error) {
-	query := "insert into channel_participants(channel_id, user_id, participant_type, admin_rights, banned_rights, joined_at, available_min_id, left_at, kicked_at, inviter_user_id, is_bot, rank, state, date2) values (:channel_id, :user_id, :participant_type, :admin_rights, :banned_rights, :joined_at, :available_min_id, :left_at, :kicked_at, :inviter_user_id, :is_bot, :rank, :state, :date2)"
+	query := "insert into channel_participants(channel_id, user_id, participant_type, admin_rights, banned_rights, joined_at, available_min_id, left_at, kicked_at, inviter_user_id, is_bot, `rank`, state, date2) values (:channel_id, :user_id, :participant_type, :admin_rights, :banned_rights, :joined_at, :available_min_id, :left_at, :kicked_at, :inviter_user_id, :is_bot, :rank, :state, :date2)"
 	r, err := dao.db.NamedExec(ctx, query, do)
 	if err != nil {
 		logx.WithContext(ctx).Errorf("namedExec in ChannelParticipantsDAO.Insert(%v), error: %v", do, err)
@@ -36,7 +36,7 @@ func (dao *ChannelParticipantsDAO) Insert(ctx context.Context, do *dataobject.Ch
 }
 
 func (dao *ChannelParticipantsDAO) InsertTx(tx *sqlx.Tx, do *dataobject.ChannelParticipantsDO) (lastInsertId, rowsAffected int64, err error) {
-	query := "insert into channel_participants(channel_id, user_id, participant_type, admin_rights, banned_rights, joined_at, available_min_id, left_at, kicked_at, inviter_user_id, is_bot, rank, state, date2) values (:channel_id, :user_id, :participant_type, :admin_rights, :banned_rights, :joined_at, :available_min_id, :left_at, :kicked_at, :inviter_user_id, :is_bot, :rank, :state, :date2)"
+	query := "insert into channel_participants(channel_id, user_id, participant_type, admin_rights, banned_rights, joined_at, available_min_id, left_at, kicked_at, inviter_user_id, is_bot, `rank`, state, date2) values (:channel_id, :user_id, :participant_type, :admin_rights, :banned_rights, :joined_at, :available_min_id, :left_at, :kicked_at, :inviter_user_id, :is_bot, :rank, :state, :date2)"
 	r, err := tx.NamedExec(query, do)
 	if err != nil {
 		logx.WithContext(tx.Context()).Errorf("namedExec in ChannelParticipantsDAO.InsertTx(%v), error: %v", do, err)
@@ -48,7 +48,7 @@ func (dao *ChannelParticipantsDAO) InsertTx(tx *sqlx.Tx, do *dataobject.ChannelP
 }
 
 func (dao *ChannelParticipantsDAO) InsertOrUpdateTx(tx *sqlx.Tx, do *dataobject.ChannelParticipantsDO) (rowsAffected int64, err error) {
-	query := "insert into channel_participants(channel_id, user_id, participant_type, admin_rights, banned_rights, joined_at, available_min_id, left_at, kicked_at, inviter_user_id, is_bot, rank, state, date2) values (:channel_id, :user_id, :participant_type, :admin_rights, :banned_rights, :joined_at, :available_min_id, :left_at, :kicked_at, :inviter_user_id, :is_bot, :rank, :state, :date2) on duplicate key update participant_type = values(participant_type), admin_rights = values(admin_rights), banned_rights = values(banned_rights), joined_at = values(joined_at), available_min_id = values(available_min_id), left_at = values(left_at), kicked_at = values(kicked_at), inviter_user_id = values(inviter_user_id), is_bot = values(is_bot), rank = values(rank), state = values(state), date2 = values(date2)"
+	query := "insert into channel_participants(channel_id, user_id, participant_type, admin_rights, banned_rights, joined_at, available_min_id, left_at, kicked_at, inviter_user_id, is_bot, `rank`, state, date2) values (:channel_id, :user_id, :participant_type, :admin_rights, :banned_rights, :joined_at, :available_min_id, :left_at, :kicked_at, :inviter_user_id, :is_bot, :rank, :state, :date2) on duplicate key update participant_type = values(participant_type), admin_rights = values(admin_rights), banned_rights = values(banned_rights), joined_at = values(joined_at), available_min_id = values(available_min_id), left_at = values(left_at), kicked_at = values(kicked_at), inviter_user_id = values(inviter_user_id), is_bot = values(is_bot), `rank` = values(`rank`), state = values(state), date2 = values(date2)"
 	r, err := tx.NamedExec(query, do)
 	if err != nil {
 		logx.WithContext(tx.Context()).Errorf("namedExec in ChannelParticipantsDAO.InsertOrUpdateTx(%v), error: %v", do, err)
@@ -104,7 +104,7 @@ func (dao *ChannelParticipantsDAO) SelectListByUserId(ctx context.Context, userI
 }
 
 func (dao *ChannelParticipantsDAO) UpdateParticipantTx(tx *sqlx.Tx, participantType int32, adminRights, bannedRights int64, state int32, leftAt, kickedAt int64, rank string, channelId, userId int64) (rowsAffected int64, err error) {
-	query := "update channel_participants set participant_type = ?, admin_rights = ?, banned_rights = ?, state = ?, left_at = ?, kicked_at = ?, rank = ? where channel_id = ? and user_id = ?"
+	query := "update channel_participants set participant_type = ?, admin_rights = ?, banned_rights = ?, state = ?, left_at = ?, kicked_at = ?, `rank` = ? where channel_id = ? and user_id = ?"
 	r, err := tx.Exec(query, participantType, adminRights, bannedRights, state, leftAt, kickedAt, rank, channelId, userId)
 	if err != nil {
 		return
