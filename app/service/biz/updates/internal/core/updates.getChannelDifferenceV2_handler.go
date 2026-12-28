@@ -10,18 +10,149 @@
 package core
 
 import (
+	"github.com/teamgram/proto/mtproto"
 	"github.com/teamgram/teamgram-server/app/service/biz/updates/updates"
+	"github.com/teamgram/teamgram-server/pkg/channelmsg"
+	"github.com/zeromicro/go-zero/core/jsonx"
 )
+
+func buildPtsUpdatePage(rows []channelmsg.PtsUpdateDO, limit int) []channelmsg.PtsUpdateDO {
+	if limit <= 0 {
+		limit = 1
+	}
+	if len(rows) <= limit {
+		return rows
+	}
+	cutoffPts := rows[limit-1].Pts
+	end := limit
+	for end < len(rows) && rows[end].Pts == cutoffPts {
+		end++
+	}
+	return rows[:end]
+}
+
+func channelDifferenceFirstPtsTooOld(first *channelmsg.PtsUpdateDO, requestedPts int32) bool {
+	if first == nil {
+		return false
+	}
+	startPts := first.Pts - first.PtsCount
+	if first.PtsCount <= 0 {
+		startPts = first.Pts
+	}
+	return startPts > requestedPts
+}
+
+func (c *UpdatesCore) decodeChannelPtsUpdates(rows []channelmsg.PtsUpdateDO) ([]*mtproto.Message, []*mtproto.Update) {
+	newMessages := make([]*mtproto.Message, 0)
+	otherUpdates := make([]*mtproto.Update, 0)
+	for _, row := range rows {
+		update := &mtproto.Update{}
+		if err := jsonx.UnmarshalFromString(row.UpdateData, update); err != nil {
+			c.Logger.Errorf("unmarshal channel pts update(%d) error: %v", row.Id, err)
+			continue
+		}
+		update = update.FixData()
+		if update.GetPredicateName() != mtproto.Predicate_updateNewChannelMessage &&
+			row.UpdateType != 0 &&
+			mtproto.GetUpdateType(update) != row.UpdateType {
+			c.Logger.Errorf("channel pts update(%d) data type mismatch", row.Id)
+			continue
+		}
+		if update.GetPredicateName() == mtproto.Predicate_updateNewChannelMessage {
+			if msg := update.GetMessage_MESSAGE(); msg != nil {
+				newMessages = append(newMessages, msg)
+			}
+			continue
+		}
+		otherUpdates = append(otherUpdates, update)
+	}
+	return newMessages, otherUpdates
+}
 
 // UpdatesGetChannelDifferenceV2
 // updates.getChannelDifferenceV2 auth_key_id:long user_id:long channel_id:long pts:int limit:int = ChannelDifference;
 func (c *UpdatesCore) UpdatesGetChannelDifferenceV2(in *updates.TLUpdatesGetChannelDifferenceV2) (*updates.ChannelDifference, error) {
-	c.Logger.Errorf("updates.getChannelDifferenceV2 blocked, License key from https://teamgram.net required to unlock enterprise features.")
+	if in.ChannelId <= 0 {
+		return nil, mtproto.ErrChannelInvalid
+	}
 
-	return updates.MakeTLChannelDifference(&updates.ChannelDifference{
-		Final:        false,
-		Pts:          in.Pts,
-		NewMessages:  nil,
-		OtherUpdates: nil,
-	}).To_ChannelDifference(), nil
+	currentPts, err := c.svcCtx.Dao.ChannelStore.SelectPts(c.ctx, in.ChannelId)
+	if err != nil {
+		c.Logger.Errorf("updates.getChannelDifferenceV2 - select pts(%d) error: %v", in.ChannelId, err)
+		return nil, err
+	}
+
+	limit := int(in.Limit)
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > 1000 {
+		limit = 1000
+	}
+
+	if in.Pts >= currentPts {
+		return updates.MakeChannelDifferenceEmpty(currentPts), nil
+	}
+
+	first, err := c.svcCtx.Dao.ChannelStore.SelectFirstPtsUpdate(c.ctx, in.ChannelId)
+	if err != nil {
+		c.Logger.Errorf("updates.getChannelDifferenceV2 - select first update(%d) error: %v", in.ChannelId, err)
+		return nil, err
+	}
+	if first == nil || channelDifferenceFirstPtsTooOld(first, in.Pts) {
+		return updates.MakeChannelDifferenceTooLong(currentPts), nil
+	}
+
+	rows, err := c.svcCtx.Dao.ChannelStore.SelectPtsUpdatesByGtPts(c.ctx, in.ChannelId, in.Pts, int32(limit+1))
+	if err != nil {
+		c.Logger.Errorf("updates.getChannelDifferenceV2 - select updates(%d, %d) error: %v", in.ChannelId, in.Pts, err)
+		return nil, err
+	}
+	if len(rows) == 0 {
+		// There are newer pts on the channel, but the corresponding update log is
+		// unavailable. Force the client to rebuild state instead of looping on a
+		// slice that can never advance.
+		return updates.MakeChannelDifferenceTooLong(currentPts), nil
+	}
+
+	var page []channelmsg.PtsUpdateDO
+	if len(rows) <= limit {
+		page = buildPtsUpdatePage(rows, limit)
+	} else {
+		probe := buildPtsUpdatePage(rows, limit)
+		cutoffPts := probe[len(probe)-1].Pts
+		if rows[limit].Pts > cutoffPts {
+			page = rows[:limit]
+		} else {
+			page, err = c.svcCtx.Dao.ChannelStore.SelectPtsUpdatesByPtsRange(c.ctx, in.ChannelId, in.Pts, cutoffPts)
+			if err != nil {
+				c.Logger.Errorf("updates.getChannelDifferenceV2 - select update range(%d, %d, %d) error: %v",
+					in.ChannelId, in.Pts, cutoffPts, err)
+				return nil, err
+			}
+		}
+	}
+	if len(page) == 0 {
+		return updates.MakeChannelDifferenceTooLong(currentPts), nil
+	}
+
+	lastPts := page[len(page)-1].Pts
+	final := lastPts >= currentPts
+	if !final {
+		more, err2 := c.svcCtx.Dao.ChannelStore.SelectPtsUpdatesByGtPts(c.ctx, in.ChannelId, lastPts, 1)
+		if err2 != nil {
+			c.Logger.Errorf("updates.getChannelDifferenceV2 - select next update(%d, %d) error: %v", in.ChannelId, lastPts, err2)
+			return nil, err2
+		}
+		if len(more) == 0 {
+			// Updates between lastPts and currentPts are missing from the log.
+			return updates.MakeChannelDifferenceTooLong(currentPts), nil
+		}
+	}
+
+	newMessages, otherUpdates := c.decodeChannelPtsUpdates(page)
+	if final {
+		return updates.MakeChannelDifference(lastPts, newMessages, otherUpdates), nil
+	}
+	return updates.MakeChannelDifferenceSlice(lastPts, newMessages, otherUpdates), nil
 }

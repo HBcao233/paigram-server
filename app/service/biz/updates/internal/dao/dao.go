@@ -14,6 +14,7 @@ import (
 	"github.com/teamgram/marmota/pkg/stores/sqlx"
 	"github.com/teamgram/teamgram-server/app/service/biz/updates/internal/config"
 	idgen_client "github.com/teamgram/teamgram-server/app/service/idgen/client"
+	"github.com/teamgram/teamgram-server/pkg/channelmsg"
 
 	"github.com/zeromicro/go-zero/core/stores/kv"
 )
@@ -22,6 +23,7 @@ type Dao struct {
 	*Mysql
 	kv kv.Store
 	idgen_client.IDGenClient2
+	ChannelStore *channelmsg.Store
 }
 
 func New(c config.Config) *Dao {
@@ -30,5 +32,6 @@ func New(c config.Config) *Dao {
 		Mysql:        newMysqlDao(db),
 		kv:           kv.NewStore(c.KV),
 		IDGenClient2: idgen_client.NewIDGenClient2(rpcx.GetCachedRpcClient(c.IdgenClient)),
+		ChannelStore: channelmsg.NewStore(db),
 	}
 }

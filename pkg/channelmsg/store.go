@@ -169,8 +169,8 @@ func (s *Store) AppendPtsUpdatesTx(tx *sqlx.Tx, channelId int64, pts, ptsCount i
 }
 
 func (s *Store) SelectPtsUpdatesByGtPts(ctx context.Context, channelId int64, pts int32, limit int32) ([]PtsUpdateDO, error) {
-	if limit <= 0 || limit > 1000 {
-		limit = 1000
+	if limit <= 0 || limit > 5000 {
+		limit = 5000
 	}
 	var rows []PtsUpdateDO
 	query := "select id, channel_id, pts, pts_count, update_type, update_data, date2 from channel_pts_updates where channel_id = ? and pts > ? order by pts asc, id asc limit ?"
@@ -181,6 +181,30 @@ func (s *Store) SelectPtsUpdatesByGtPts(ctx context.Context, channelId int64, pt
 		rows = []PtsUpdateDO{}
 	}
 	return rows, nil
+}
+
+func (s *Store) SelectPtsUpdatesByPtsRange(ctx context.Context, channelId int64, gtPts, ltePts int32) ([]PtsUpdateDO, error) {
+	var rows []PtsUpdateDO
+	query := "select id, channel_id, pts, pts_count, update_type, update_data, date2 from channel_pts_updates where channel_id = ? and pts > ? and pts <= ? order by pts asc, id asc"
+	if err := s.db.QueryRowsPartial(ctx, &rows, query, channelId, gtPts, ltePts); err != nil {
+		return nil, err
+	}
+	if rows == nil {
+		rows = []PtsUpdateDO{}
+	}
+	return rows, nil
+}
+
+func (s *Store) SelectFirstPtsUpdate(ctx context.Context, channelId int64) (*PtsUpdateDO, error) {
+	do := &PtsUpdateDO{}
+	query := "select id, channel_id, pts, pts_count, update_type, update_data, date2 from channel_pts_updates where channel_id = ? order by pts asc, id asc limit 1"
+	if err := s.db.QueryRowPartial(ctx, do, query, channelId); err != nil {
+		if errors.Is(err, sqlx.ErrNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return do, nil
 }
 
 func (s *Store) NextMessageIDTx(tx *sqlx.Tx, channelId int64) (int32, error) {

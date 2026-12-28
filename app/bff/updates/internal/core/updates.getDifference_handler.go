@@ -23,6 +23,7 @@ import (
 
 	"github.com/teamgram/proto/mtproto"
 	"github.com/teamgram/teamgram-server/app/service/authsession/authsession"
+	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
 	chatpb "github.com/teamgram/teamgram-server/app/service/biz/chat/chat"
 	"github.com/teamgram/teamgram-server/app/service/biz/updates/updates"
 	userpb "github.com/teamgram/teamgram-server/app/service/biz/user/user"
@@ -113,6 +114,21 @@ func (c *UpdatesCore) UpdatesGetDifference(in *mtproto.TLUpdatesGetDifference) (
 			rDifference.Chats = chats.GetChatListByIdList(c.MD.UserId, chatIdList...)
 		},
 		func(channelIdList []int64) {
+			channels, err := c.svcCtx.Dao.ChannelClient.ChannelGetChannelListByIdList(c.ctx,
+				&channelpb.TLChannelGetChannelListByIdList{
+					SelfUserId: c.MD.UserId,
+					IdList:     channelIdList,
+				})
+			if err != nil || channels == nil {
+				return
+			}
+			for _, item := range channels.Datas {
+				if item != nil {
+					if chat := item.ToUnsafeChannel(c.MD.UserId); chat != nil {
+						rDifference.Chats = append(rDifference.Chats, chat)
+					}
+				}
+			}
 		})
 
 	return rDifference, nil

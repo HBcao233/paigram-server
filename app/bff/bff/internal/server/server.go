@@ -211,6 +211,7 @@ func (s *Server) Initialize() error {
 				UpdatesClient:     c.BizServiceClient,
 				UserClient:        c.BizServiceClient,
 				ChatClient:        c.BizServiceClient,
+				ChannelClient:     c.BizServiceClient,
 				AuthsessionClient: c.AuthSessionClient,
 			}))
 

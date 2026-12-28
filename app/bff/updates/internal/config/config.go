@@ -27,5 +27,6 @@ type Config struct {
 	UpdatesClient     zrpc.RpcClientConf
 	UserClient        zrpc.RpcClientConf
 	ChatClient        zrpc.RpcClientConf
+	ChannelClient     zrpc.RpcClientConf
 	AuthsessionClient zrpc.RpcClientConf
 }
