@@ -240,17 +240,19 @@ func (d *Dao) UnpinAllChannelMessagesV2(ctx context.Context, channelId int64) ([
 		pts    int32
 	)
 	tR := sqlx.TxWrapper(ctx, d.DB, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
-		var err error
+		// 与其它频道写路径保持相同锁顺序：先锁 channel_pts，再操作消息行。
+		lockedPts, err := d.ChannelStore.LockPtsTx(tx, channelId)
+		if err != nil {
+			result.Err = err
+			return
+		}
 		idList, err = d.ChannelStore.SelectPinnedIDsForUpdateTx(tx, channelId)
 		if err != nil {
 			result.Err = err
 			return
 		}
 		if len(idList) == 0 {
-			pts, err = d.ChannelStore.SelectPtsTx(tx, channelId)
-			if err != nil {
-				result.Err = err
-			}
+			pts = lockedPts
 			return
 		}
 		ptsCount := int32(len(idList))

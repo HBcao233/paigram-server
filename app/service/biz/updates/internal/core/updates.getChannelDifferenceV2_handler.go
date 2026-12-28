@@ -129,6 +129,13 @@ func (c *UpdatesCore) UpdatesGetChannelDifferenceV2(in *updates.TLUpdatesGetChan
 		// slice that can never advance.
 		return updates.MakeChannelDifferenceTooLong(currentPts), nil
 	}
+	if channelDifferenceFirstPtsTooOld(&rows[0], in.Pts) {
+		// Rows may have been pruned after SelectFirstPtsUpdate, or the log may
+		// contain a hole. Never advance the client past missing updates.
+		c.Logger.Errorf("updates.getChannelDifferenceV2 - update log gap(%d, %d, first %d/%d)",
+			in.ChannelId, in.Pts, rows[0].Pts, rows[0].PtsCount)
+		return updates.MakeChannelDifferenceTooLong(currentPts), nil
+	}
 
 	var page []channelmsg.PtsUpdateDO
 	if len(rows) <= limit {
