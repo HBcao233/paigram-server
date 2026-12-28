@@ -19,8 +19,6 @@
 package core
 
 import (
-	"strings"
-
 	"github.com/teamgram/proto/mtproto"
 	"github.com/teamgram/teamgram-server/app/bff/authorization/internal/logic"
 	"github.com/teamgram/teamgram-server/app/bff/authorization/model"
@@ -136,7 +134,7 @@ func (c *AuthorizationCore) AuthResendCode(in *mtproto.TLAuthResendCode) (*mtpro
 			//	return
 			//}
 
-			if strings.Contains(phoneNumber, "@") || isTelegramUserID {
+			if isTelegramUserID {
 				extraData, err2 := c.svcCtx.AuthLogic.VerifyCodeInterface.SendSmsVerifyCode(
 					c.ctx,
 					phoneNumber,
@@ -146,11 +144,7 @@ func (c *AuthorizationCore) AuthResendCode(in *mtproto.TLAuthResendCode) (*mtpro
 					c.Logger.Errorf("send verify code to %s error: %v", phoneNumber, err2)
 					return status.Error(mtproto.ErrInternal, "send code failed")
 				}
-				if strings.Contains(phoneNumber, "@") {
-					codeData2.SentCodeType = model.SentCodeTypeEmailCode
-				} else {
-					codeData2.SentCodeType = model.SentCodeTypeSms
-				}
+				codeData2.SentCodeType = model.SentCodeTypeSms
 				codeData2.NextCodeType = model.CodeTypeSms
 				codeData2.State = model.CodeStateSent
 				codeData2.PhoneCodeExtraData = extraData

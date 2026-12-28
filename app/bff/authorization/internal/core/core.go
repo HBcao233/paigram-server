@@ -22,7 +22,6 @@ import (
 	"context"
 	"fmt"
 	"math/rand"
-	"net/mail"
 	"strings"
 	"time"
 
@@ -32,7 +31,6 @@ import (
 	msgpb "github.com/teamgram/teamgram-server/app/messenger/msg/msg/msg"
 	"github.com/teamgram/teamgram-server/pkg/code/conf"
 	"github.com/teamgram/teamgram-server/pkg/env2"
-	"github.com/teamgram/teamgram-server/pkg/phonenumber"
 
 	"github.com/zeromicro/go-zero/core/logx"
 )
@@ -66,27 +64,16 @@ func isAllDigits(s string) bool {
 }
 
 // telegramUserIdFromPhone accepts a Telegram user_id in the phone_number field.
-// Raw digits (without a leading '+') are treated as a Telegram user_id even if
-// they could also look like a local phone number. A '+' prefixed number is only
-// treated as a Telegram user_id when it is not a valid phone number.
+// Phone number and email login are disabled: spaces and a leading '+' are
+// stripped and the remaining digits are always treated as a Telegram user_id.
 func telegramUserIdFromPhone(phone string) (string, bool) {
 	phone = strings.ReplaceAll(phone, " ", "")
-	if phone == "" || strings.Contains(phone, "@") {
-		return "", false
-	}
-
-	if !strings.HasPrefix(phone, "+") {
-		if isAllDigits(phone) && len(phone) <= 13 && phone != "0" {
-			return phone, true
-		}
+	if phone == "" {
 		return "", false
 	}
 
 	digits := strings.TrimPrefix(phone, "+")
-	if !isAllDigits(digits) || len(digits) > 13 || digits == "0" {
-		return "", false
-	}
-	if _, err := phonenumber.MakePhoneNumberHelper(phone, ""); err == nil {
+	if !isAllDigits(digits) || digits == "0" {
 		return "", false
 	}
 	return digits, true
@@ -102,60 +89,13 @@ func checkPhoneNumberInvalid(phone string) (string, string, error) {
 
 	phone = strings.ReplaceAll(phone, " ", "")
 
-	// Email login: accept an email address in the phone_number field.
-	if strings.Contains(phone, "@") {
-		emailAddress := strings.ToLower(strings.TrimSpace(phone))
-		addr, err := mail.ParseAddress(emailAddress)
-		if err != nil || addr.Address != emailAddress {
-			return "", "", mtproto.ErrPhoneNumberInvalid
-		}
-		parts := strings.Split(emailAddress, "@")
-		if len(parts) != 2 || parts[0] == "" || !strings.Contains(parts[1], ".") {
-			return "", "", mtproto.ErrPhoneNumberInvalid
-		}
-		return "", emailAddress, nil
-	}
-
 	// Telegram user_id login: accept the numeric Telegram account id as phone_number.
+	// Phone number and email login are not allowed.
 	if userID, ok := telegramUserIdFromPhone(phone); ok {
 		return "", userID, nil
 	}
 
-	if phone == "+42400" ||
-		phone == "+424000" ||
-		phone == "+424001" ||
-		phone == "+42777" {
-		return "", phone[1:], nil
-	}
-
-	// fragment
-	if strings.HasPrefix(phone, "+888") {
-		if len(phone) == 12 {
-			// +888 0888 0080
-			return "", phone[1:], nil
-		} else {
-			return "", "", mtproto.ErrPhoneNumberInvalid
-		}
-	} else if strings.HasPrefix(phone, "888") {
-		if len(phone) == 11 {
-			// +888 0888 0080
-			return "", phone, nil
-		} else {
-			return "", "", mtproto.ErrPhoneNumberInvalid
-		}
-	}
-
-	// 3.2. check phone_number
-	// 客户端发送的手机号格式为: "+86 111 1111 1111"，归一化
-	// We need getRegionCode from phone_number
-	pNumber, err := phonenumber.MakePhoneNumberHelper(phone, "")
-	if err != nil {
-		// log.Errorf("check phone_number error - %v", err)
-		// err = mtproto.ErrPhoneNumberInvalid
-		return "", "", mtproto.ErrPhoneNumberInvalid
-	}
-
-	return pNumber.GetRegionCode(), pNumber.GetNormalizeDigits(), nil
+	return "", "", mtproto.ErrPhoneNumberInvalid
 }
 
 const (

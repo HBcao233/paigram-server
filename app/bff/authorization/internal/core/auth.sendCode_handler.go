@@ -21,7 +21,6 @@ package core
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/teamgram/marmota/pkg/threading2"
 	"github.com/teamgram/proto/mtproto"
@@ -328,9 +327,9 @@ func (c *AuthorizationCore) authSendCode(authKeyId, sessionId int64, request *mt
 				return nil
 			}
 
-			// Email or Telegram user_id login: send the verification code
+			// Telegram user_id login: send the verification code
 			// synchronously and report a clear 500 error when delivery fails.
-			if strings.Contains(phoneNumber, "@") || isTelegramUserID {
+			if isTelegramUserID {
 				extraData, err2 := c.svcCtx.AuthLogic.VerifyCodeInterface.SendSmsVerifyCode(
 					c.ctx,
 					phoneNumber,
@@ -340,15 +339,18 @@ func (c *AuthorizationCore) authSendCode(authKeyId, sessionId int64, request *mt
 					c.Logger.Errorf("send verify code to %s error: %v", phoneNumber, err2)
 					return status.Error(mtproto.ErrInternal, "send code failed")
 				}
-				if strings.Contains(phoneNumber, "@") {
-					codeData2.SentCodeType = model.SentCodeTypeEmailCode
-				} else {
-					codeData2.SentCodeType = model.SentCodeTypeSms
-				}
+				codeData2.SentCodeType = model.SentCodeTypeSms
 				codeData2.NextCodeType = model.CodeTypeSms
 				codeData2.State = model.CodeStateSent
 				codeData2.PhoneCodeExtraData = extraData
 				codeData2.PhoneNumberRegistered = phoneRegistered
+				if phoneRegistered && user != nil {
+					signInUserId := user.Id()
+					phoneCode := codeData2.PhoneCode
+					threading2.WrapperGoFunc(c.ctx, nil, func(ctx context.Context) {
+						c.pushSignInMessage(ctx, signInUserId, phoneCode)
+					})
+				}
 				return nil
 			}
 
