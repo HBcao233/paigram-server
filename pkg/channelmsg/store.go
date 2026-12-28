@@ -169,7 +169,7 @@ func (s *Store) IncrementPtsByTx(tx *sqlx.Tx, channelId int64, ptsCount int32) (
 }
 
 // AddLockedPtsTx 在调用方已锁定 channel_pts 行后原子推进 pts。
-func (s *Store) AddLockedPtsTx(tx *sqlx.Tx, channelId, pts, ptsCount int32) (int32, error) {
+func (s *Store) AddLockedPtsTx(tx *sqlx.Tx, channelId int64, pts, ptsCount int32) (int32, error) {
 	if ptsCount <= 0 {
 		ptsCount = 1
 	}
