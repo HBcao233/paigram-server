@@ -25,7 +25,7 @@ import (
 // auth.firebasePnvSignUp#783f6b56 flags:# no_joined_notifications:flags.0?true first_name:string last_name:string = auth.Authorization;
 func (c *AuthorizationCore) AuthFirebasePnvSignUp(in *mtproto.TLAuthFirebasePnvSignUp) (*mtproto.Auth_Authorization, error) {
 	// TODO: not impl
-	c.Logger.Errorf("auth.firebasePnvSignUp blocked, License key from https://teamgram.net required to unlock enterprise features.")
+	c.Logger.Errorf("auth.firebasePnvSignUp is not impl.")
 
-	return nil, mtproto.ErrEnterpriseIsBlocked
+	return nil, mtproto.ErrMethodNotImpl
 }

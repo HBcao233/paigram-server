@@ -25,7 +25,7 @@ import (
 // account.toggleWebBrowserSettingsException#2d0a0571 flags:# delete:flags.1?true open_external_browser:flags.0?Bool url:string = Bool;
 func (c *WebBrowserCore) AccountToggleWebBrowserSettingsException2D0A0571(in *mtproto.TLAccountToggleWebBrowserSettingsException2D0A0571) (*mtproto.Bool, error) {
 	// TODO: not impl
-	c.Logger.Errorf("account.toggleWebBrowserSettingsException2D0A0571 blocked, License key from https://teamgram.net required to unlock enterprise features.")
+	c.Logger.Errorf("account.toggleWebBrowserSettingsException2D0A0571 is not impl.")
 
-	return nil, mtproto.ErrEnterpriseIsBlocked
+	return nil, mtproto.ErrMethodNotImpl
 }

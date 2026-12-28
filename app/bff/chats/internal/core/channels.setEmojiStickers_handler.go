@@ -26,7 +26,7 @@ import (
 // channels.setEmojiStickers#3cd930b7 channel:InputChannel stickerset:InputStickerSet = Bool;
 func (c *ChatsCore) ChannelsSetEmojiStickers(in *mtproto.TLChannelsSetEmojiStickers) (*mtproto.Bool, error) {
 	// TODO: not impl
-	c.Logger.Errorf("channels.setEmojiStickers blocked, License key from https://teamgram.net required to unlock enterprise features.")
+	c.Logger.Errorf("channels.setEmojiStickers is not impl.")
 
-	return nil, mtproto.ErrEnterpriseIsBlocked
+	return nil, mtproto.ErrMethodNotImpl
 }

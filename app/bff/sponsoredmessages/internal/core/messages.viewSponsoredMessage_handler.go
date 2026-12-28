@@ -26,7 +26,7 @@ import (
 // messages.viewSponsoredMessage#673ad8f1 peer:InputPeer random_id:bytes = Bool;
 func (c *SponsoredMessagesCore) MessagesViewSponsoredMessage(in *mtproto.TLMessagesViewSponsoredMessage) (*mtproto.Bool, error) {
 	// TODO: not impl
-	c.Logger.Errorf("messages.viewSponsoredMessage blocked, License key from https://teamgram.net required to unlock enterprise features.")
+	c.Logger.Errorf("messages.viewSponsoredMessage is not impl.")
 
-	return nil, mtproto.ErrEnterpriseIsBlocked
+	return nil, mtproto.ErrMethodNotImpl
 }

@@ -25,7 +25,7 @@ import (
 // messages.getRichMessage#501569cf peer:InputPeer id:int = messages.Messages;
 func (c *MessagesCore) MessagesGetRichMessage(in *mtproto.TLMessagesGetRichMessage) (*mtproto.Messages_Messages, error) {
 	// TODO: not impl
-	c.Logger.Errorf("messages.getRichMessage blocked, License key from https://teamgram.net required to unlock enterprise features.")
+	c.Logger.Errorf("messages.getRichMessage is not impl.")
 
-	return nil, mtproto.ErrEnterpriseIsBlocked
+	return nil, mtproto.ErrMethodNotImpl
 }

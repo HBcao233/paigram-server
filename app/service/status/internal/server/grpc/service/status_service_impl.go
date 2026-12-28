@@ -83,49 +83,49 @@ func (s *Service) StatusGetUsersOnlineSessionsList(ctx context.Context, request 
 // status.getChannelOnlineUsers channel_id:long = Vector<long>;
 func (s *Service) StatusGetChannelOnlineUsers(ctx context.Context, request *status.TLStatusGetChannelOnlineUsers) (*status.Vector_Long, error) {
 	// TODO: not impl
-	logx.WithContext(ctx).Infof("status.getChannelOnlineUsers blocked, License key from https://teamgram.net required to unlock enterprise features.")
+	logx.WithContext(ctx).Infof("status.getChannelOnlineUsers is not impl.")
 
-	return nil, mtproto.ErrEnterpriseIsBlocked
+	return nil, mtproto.ErrMethodNotImpl
 }
 
 // StatusSetUserChannelsOnline
 // status.setUserChannelsOnline user_id:long channels:Vector<long> = Bool;
 func (s *Service) StatusSetUserChannelsOnline(ctx context.Context, request *status.TLStatusSetUserChannelsOnline) (*mtproto.Bool, error) {
 	// TODO: not impl
-	logx.WithContext(ctx).Infof("status.setUserChannelsOnline blocked, License key from https://teamgram.net required to unlock enterprise features.")
+	logx.WithContext(ctx).Infof("status.setUserChannelsOnline is not impl.")
 
-	return nil, mtproto.ErrEnterpriseIsBlocked
+	return nil, mtproto.ErrMethodNotImpl
 }
 
 // StatusSetUserChannelsOffline
 // status.setUserChannelsOffline user_id:long channels:Vector<long> = Bool;
 func (s *Service) StatusSetUserChannelsOffline(ctx context.Context, request *status.TLStatusSetUserChannelsOffline) (*mtproto.Bool, error) {
 	// TODO: not impl
-	logx.WithContext(ctx).Infof("status.setUserChannelsOffline blocked, License key from https://teamgram.net required to unlock enterprise features.")
+	logx.WithContext(ctx).Infof("status.setUserChannelsOffline is not impl.")
 
-	return nil, mtproto.ErrEnterpriseIsBlocked
+	return nil, mtproto.ErrMethodNotImpl
 }
 
 // StatusSetChannelUserOffline
 // status.setChannelUserOffline channel_id:long user_id:long = Bool;
 func (s *Service) StatusSetChannelUserOffline(ctx context.Context, request *status.TLStatusSetChannelUserOffline) (*mtproto.Bool, error) {
 	// TODO: not impl
-	logx.WithContext(ctx).Infof("status.setChannelUserOffline blocked, License key from https://teamgram.net required to unlock enterprise features.")
-	return nil, mtproto.ErrEnterpriseIsBlocked
+	logx.WithContext(ctx).Infof("status.setChannelUserOffline is not impl.")
+	return nil, mtproto.ErrMethodNotImpl
 }
 
 // StatusSetChannelUsersOnline
 // status.setChannelUsersOnline channel_id:long user_id:long = Bool;
 func (s *Service) StatusSetChannelUsersOnline(ctx context.Context, request *status.TLStatusSetChannelUsersOnline) (*mtproto.Bool, error) {
 	// TODO: not impl
-	logx.WithContext(ctx).Infof("status.setChannelUsersOnline blocked, License key from https://teamgram.net required to unlock enterprise features.")
-	return nil, mtproto.ErrEnterpriseIsBlocked
+	logx.WithContext(ctx).Infof("status.setChannelUsersOnline is not impl.")
+	return nil, mtproto.ErrMethodNotImpl
 }
 
 // StatusSetChannelOffline
 // status.setChannelOffline channel_id:long = Bool;
 func (s *Service) StatusSetChannelOffline(ctx context.Context, request *status.TLStatusSetChannelOffline) (*mtproto.Bool, error) {
 	// TODO: not impl
-	logx.WithContext(ctx).Infof("status.setChannelOffline blocked, License key from https://teamgram.net required to unlock enterprise features.")
-	return nil, mtproto.ErrEnterpriseIsBlocked
+	logx.WithContext(ctx).Infof("status.setChannelOffline is not impl.")
+	return nil, mtproto.ErrMethodNotImpl
 }

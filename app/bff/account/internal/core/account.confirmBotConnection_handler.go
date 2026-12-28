@@ -25,7 +25,7 @@ import (
 // account.confirmBotConnection#67ed1f68 bot_id:InputUser = Bool;
 func (c *AccountCore) AccountConfirmBotConnection(in *mtproto.TLAccountConfirmBotConnection) (*mtproto.Bool, error) {
 	// TODO: not impl
-	c.Logger.Errorf("account.confirmBotConnection blocked, License key from https://teamgram.net required to unlock enterprise features.")
+	c.Logger.Errorf("account.confirmBotConnection is not impl.")
 
-	return nil, mtproto.ErrEnterpriseIsBlocked
+	return nil, mtproto.ErrMethodNotImpl
 }

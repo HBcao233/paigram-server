@@ -25,7 +25,7 @@ import (
 // account.deleteWebBrowserSettingsExceptions#86a0765d = account.WebBrowserSettings;
 func (c *WebBrowserCore) AccountDeleteWebBrowserSettingsExceptions(in *mtproto.TLAccountDeleteWebBrowserSettingsExceptions) (*mtproto.Account_WebBrowserSettings, error) {
 	// TODO: not impl
-	c.Logger.Errorf("account.deleteWebBrowserSettingsExceptions blocked, License key from https://teamgram.net required to unlock enterprise features.")
+	c.Logger.Errorf("account.deleteWebBrowserSettingsExceptions is not impl.")
 
-	return nil, mtproto.ErrEnterpriseIsBlocked
+	return nil, mtproto.ErrMethodNotImpl
 }

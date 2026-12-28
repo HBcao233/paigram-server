@@ -208,10 +208,10 @@ func (c *BFFProxyClient) TryReturnFakeRpcResult(ctx context.Context, object mtpr
 			Sets:   []*mtproto.StickerSetCovered{},
 			Unread: []int64{},
 		}).To_Messages_FeaturedStickers(), nil
-	//case "TLMessagesGetStickerSet":
-	//	// logx.WithContext(ct)
-	//	return nil, mtproto.ErrMethodNotImpl
-	//	// return mtproto.MakeTLMessagesStickerSetNotModified(&mtproto.Messages_StickerSet{}).To_Messages_StickerSet(), nil
+	case "TLMessagesGetStickerSet":
+		// logx.WithContext(ct)
+		// return nil, mtproto.ErrMethodNotImpl
+		return mtproto.MakeTLMessagesStickerSetNotModified(&mtproto.Messages_StickerSet{}).To_Messages_StickerSet(), nil
 
 	// 	scheduledmessages
 	case "TLMessagesGetScheduledMessages":
@@ -304,6 +304,6 @@ func (c *BFFProxyClient) TryReturnFakeRpcResult(ctx context.Context, object mtpr
 		}).To_Account_WebAuthorizations(), nil
 	}
 
-	logx.WithContext(ctx).Errorf("%s blocked, License key from https://teamgram.net required to unlock enterprise features.", rt.Name())
-	return nil, mtproto.ErrEnterpriseIsBlocked
+	logx.WithContext(ctx).Errorf("%s is not impl.", rt.Name())
+	return nil, mtproto.ErrMethodNotImpl
 }

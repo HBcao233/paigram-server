@@ -26,7 +26,7 @@ import (
 // account.deleteSecureValue#b880bc4b types:Vector<SecureValueType> = Bool;
 func (c *PassportCore) AccountDeleteSecureValue(in *mtproto.TLAccountDeleteSecureValue) (*mtproto.Bool, error) {
 	// TODO: not impl
-	c.Logger.Errorf("account.deleteSecureValue blocked, License key from https://teamgram.net required to unlock enterprise features.")
+	c.Logger.Errorf("account.deleteSecureValue is not impl.")
 
-	return nil, mtproto.ErrEnterpriseIsBlocked
+	return nil, mtproto.ErrMethodNotImpl
 }

@@ -25,7 +25,7 @@ import (
 // auth.initFirebasePnvLogin#777df37a api_id:int api_hash:string = auth.FirebasePnvIntent;
 func (c *AuthorizationCore) AuthInitFirebasePnvLogin(in *mtproto.TLAuthInitFirebasePnvLogin) (*mtproto.Auth_FirebasePnvIntent, error) {
 	// TODO: not impl
-	c.Logger.Errorf("auth.initFirebasePnvLogin blocked, License key from https://teamgram.net required to unlock enterprise features.")
+	c.Logger.Errorf("auth.initFirebasePnvLogin is not impl.")
 
-	return nil, mtproto.ErrEnterpriseIsBlocked
+	return nil, mtproto.ErrMethodNotImpl
 }

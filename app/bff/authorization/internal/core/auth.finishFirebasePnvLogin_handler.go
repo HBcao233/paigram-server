@@ -25,7 +25,7 @@ import (
 // auth.finishFirebasePnvLogin#2c85094c google_token:string = auth.Authorization;
 func (c *AuthorizationCore) AuthFinishFirebasePnvLogin(in *mtproto.TLAuthFinishFirebasePnvLogin) (*mtproto.Auth_Authorization, error) {
 	// TODO: not impl
-	c.Logger.Errorf("auth.finishFirebasePnvLogin blocked, License key from https://teamgram.net required to unlock enterprise features.")
+	c.Logger.Errorf("auth.finishFirebasePnvLogin is not impl.")
 
-	return nil, mtproto.ErrEnterpriseIsBlocked
+	return nil, mtproto.ErrMethodNotImpl
 }

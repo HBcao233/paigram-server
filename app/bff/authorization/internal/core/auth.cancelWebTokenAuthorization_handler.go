@@ -25,7 +25,7 @@ import (
 // auth.cancelWebTokenAuthorization#490dada1 web_auth_token:string = Bool;
 func (c *AuthorizationCore) AuthCancelWebTokenAuthorization(in *mtproto.TLAuthCancelWebTokenAuthorization) (*mtproto.Bool, error) {
 	// TODO: not impl
-	c.Logger.Errorf("auth.cancelWebTokenAuthorization blocked, License key from https://teamgram.net required to unlock enterprise features.")
+	c.Logger.Errorf("auth.cancelWebTokenAuthorization is not impl.")
 
-	return nil, mtproto.ErrEnterpriseIsBlocked
+	return nil, mtproto.ErrMethodNotImpl
 }

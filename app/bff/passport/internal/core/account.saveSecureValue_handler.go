@@ -26,7 +26,7 @@ import (
 // account.saveSecureValue#899fe31d value:InputSecureValue secure_secret_id:long = SecureValue;
 func (c *PassportCore) AccountSaveSecureValue(in *mtproto.TLAccountSaveSecureValue) (*mtproto.SecureValue, error) {
 	// TODO: not impl
-	c.Logger.Errorf("account.saveSecureValue blocked, License key from https://teamgram.net required to unlock enterprise features.")
+	c.Logger.Errorf("account.saveSecureValue is not impl.")
 
-	return nil, mtproto.ErrEnterpriseIsBlocked
+	return nil, mtproto.ErrMethodNotImpl
 }
