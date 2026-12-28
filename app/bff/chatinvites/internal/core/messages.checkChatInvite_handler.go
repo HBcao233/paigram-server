@@ -68,6 +68,17 @@ func (c *ChatInvitesCore) MessagesCheckChatInvite(in *mtproto.TLMessagesCheckCha
 		Hash:   in.Hash,
 	})
 	if err != nil {
+		if isMigratedToChannelError(err) {
+			// 旧群已升级为超级群，旧邀请链接已迁移到 channel_invites，按频道邀请继续处理。
+			rValue, err2 := c.svcCtx.Dao.ChannelClient.ChannelCheckChatInvite(c.ctx, &channelpb.TLChannelCheckChatInvite{
+				SelfId: c.MD.UserId,
+				Hash:   in.Hash,
+			})
+			if err2 == nil {
+				return rValue, nil
+			}
+			err = err2
+		}
 		c.Logger.Errorf("messages.checkChatInvite - error: %v", err)
 		return nil, err
 	}

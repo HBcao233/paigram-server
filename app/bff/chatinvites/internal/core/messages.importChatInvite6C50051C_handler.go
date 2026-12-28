@@ -61,6 +61,9 @@ func (c *ChatInvitesCore) MessagesImportChatInvite6C50051C(in *mtproto.TLMessage
 		Hash:   in.Hash,
 	})
 	if err != nil {
+		if isMigratedToChannelError(err) {
+			return c.importChannelInvite(in.Hash)
+		}
 		c.Logger.Errorf("messages.importChatInvite - error: %v", err)
 		return nil, err
 	}
