@@ -27,7 +27,12 @@ func (c *ChannelCore) ChannelTogglePreHistoryHidden(in *channelpb.TLChannelToggl
 			result.Err = err2
 			return
 		}
-		if _, err2 := c.bumpPtsTx(tx, in.ChannelId); err2 != nil {
+		pts, err2 := c.bumpPtsTx(tx, in.ChannelId)
+		if err2 != nil {
+			result.Err = err2
+			return
+		}
+		if err2 = c.appendChannelUpdateTx(tx, in.ChannelId, pts, in.OperatorId); err2 != nil {
 			result.Err = err2
 			return
 		}

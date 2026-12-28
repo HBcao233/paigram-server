@@ -31,7 +31,7 @@ func (c *ChannelsCore) ChannelsDeleteHistory9BAA9647(in *mtproto.TLChannelsDelet
 	}); err != nil {
 		return nil, err
 	}
-	return c.makeChannelUpdates(m, selfId, selfId, nil), nil
+	return c.buildChannelUpdates(m, selfId, selfId, nil), nil
 }
 
 // ChannelsDeleteHistoryAF369D42

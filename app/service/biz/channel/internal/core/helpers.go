@@ -40,6 +40,47 @@ func (c *ChannelCore) bumpPtsTx(tx *sqlx.Tx, channelId int64) (int32, error) {
 	return pts, nil
 }
 
+func (c *ChannelCore) appendChannelUpdateTx(tx *sqlx.Tx, channelId int64, pts int32, actorId int64, userIds ...int64) error {
+	updates := []*mtproto.Update{
+		mtproto.MakeTLUpdateChannel(&mtproto.Update{ChannelId: channelId}).To_Update(),
+	}
+	seen := make(map[int64]struct{}, len(userIds))
+	for _, userId := range userIds {
+		if userId <= 0 {
+			continue
+		}
+		if _, ok := seen[userId]; ok {
+			continue
+		}
+		seen[userId] = struct{}{}
+		update, err := c.makeChannelParticipantUpdateTx(tx, channelId, actorId, userId)
+		if err != nil {
+			return err
+		}
+		if update != nil {
+			updates = append(updates, update)
+		}
+	}
+	return c.svcCtx.Dao.ChannelStore.AppendPtsUpdatesTx(tx, channelId, pts, 1, updates...)
+}
+
+func (c *ChannelCore) makeChannelParticipantUpdateTx(tx *sqlx.Tx, channelId, actorId, userId int64) (*mtproto.Update, error) {
+	do, err := c.svcCtx.Dao.ChannelParticipantsDAO.SelectByChannelAndUserForUpdateTx(tx, channelId, userId)
+	if err != nil {
+		return nil, err
+	}
+	if do == nil {
+		return nil, nil
+	}
+	return mtproto.MakeTLUpdateChannelParticipant(&mtproto.Update{
+		ChannelId:                              channelId,
+		Date_INT32:                             int32(unixNow()),
+		ActorId:                                actorId,
+		UserId:                                 userId,
+		NewParticipant_FLAGCHANNELPARTICIPANT: c.svcCtx.Dao.MakeChannelParticipantByDO(do),
+	}).To_Update(), nil
+}
+
 func (c *ChannelCore) execTx(keys []string, fn func(tx *sqlx.Tx, result *sqlx.StoreResult)) error {
 	_, _, err := c.svcCtx.Dao.CachedConn.Exec(
 		c.ctx,

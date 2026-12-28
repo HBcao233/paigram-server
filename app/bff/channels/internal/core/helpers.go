@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/teamgram/proto/mtproto"
+	sync_service "github.com/teamgram/teamgram-server/app/messenger/sync/sync"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
 	"github.com/teamgram/teamgram-server/app/service/biz/dialog/dialog"
 	userpb "github.com/teamgram/teamgram-server/app/service/biz/user/user"
@@ -177,10 +178,18 @@ func (c *ChannelsCore) makeChannelUpdates(
 	m *channelpb.MutableChannel,
 	selfId, actorId int64,
 	affectedUserIds []int64) *mtproto.Updates {
-	if m == nil {
-		return mtproto.MakeEmptyUpdates()
-	}
+	updates := c.buildChannelUpdates(m, selfId, actorId, affectedUserIds)
+	c.pushChannelUpdates(m, selfId, actorId, affectedUserIds)
+	return updates
+}
 
+func (c *ChannelsCore) channelUpdateList(
+	m *channelpb.MutableChannel,
+	actorId int64,
+	affectedUserIds []int64) []*mtproto.Update {
+	if m == nil {
+		return nil
+	}
 	updates := []*mtproto.Update{
 		mtproto.MakeTLUpdateChannel(&mtproto.Update{
 			ChannelId: m.Id(),
@@ -209,18 +218,85 @@ func (c *ChannelsCore) makeChannelUpdates(
 		}
 		updates = append(updates, mtproto.MakeTLUpdateChannelParticipant(u).To_Update())
 	}
+	return updates
+}
 
+func (c *ChannelsCore) buildChannelUpdates(
+	m *channelpb.MutableChannel,
+	selfId, actorId int64,
+	affectedUserIds []int64) *mtproto.Updates {
+	if m == nil {
+		return mtproto.MakeEmptyUpdates()
+	}
+	updates := c.channelUpdateList(m, actorId, affectedUserIds)
 	userIds := make([]int64, 0, 1+len(m.ChannelParticipantsIDs())+len(affectedUserIds))
 	userIds = append(userIds, selfId)
 	userIds = append(userIds, m.ChannelParticipantsIDs()...)
 	userIds = append(userIds, affectedUserIds...)
 	users := c.getUsers(selfId, userIds...)
-
 	chats := []*mtproto.Chat{}
 	if chat := m.ToUnsafeChannel(selfId); chat != nil {
 		chats = append(chats, chat)
 	}
 	return mtproto.MakeUpdatesByUpdatesUsersChats(users, chats, updates...)
+}
+
+func (c *ChannelsCore) pushChannelUpdates(
+	m *channelpb.MutableChannel,
+	callerId, actorId int64,
+	affectedUserIds []int64) {
+	if m == nil || m.Id() <= 0 {
+		return
+	}
+	fullM := m
+	if all, err := c.svcCtx.Dao.ChannelClient.ChannelGetMutableChannel(c.ctx, &channelpb.TLChannelGetMutableChannel{
+		ChannelId: m.Id(),
+	}); err == nil && all != nil && all.Channel != nil {
+		fullM = all
+	}
+	recipients := make(map[int64]struct{}, len(fullM.ChannelParticipantsIDs())+1)
+	userIdList := make([]int64, 0, 1+len(fullM.ChannelParticipantsIDs())+len(affectedUserIds))
+	addUser := func(userId int64) {
+		if userId <= 0 {
+			return
+		}
+		if _, ok := recipients[userId]; ok {
+			return
+		}
+		recipients[userId] = struct{}{}
+		userIdList = append(userIdList, userId)
+	}
+	for _, userId := range fullM.ChannelParticipantsIDs() {
+		if fullM.IsParticipant(userId) || fullM.Deactivated() || userId == callerId {
+			addUser(userId)
+		}
+	}
+	addUser(callerId)
+	for _, userId := range affectedUserIds {
+		addUser(userId)
+	}
+
+	updates := c.channelUpdateList(fullM, actorId, affectedUserIds)
+	users := c.getUsers(c.MD.UserId, userIdList...)
+	for userId := range recipients {
+		chats := []*mtproto.Chat{}
+		if chat := fullM.ToUnsafeChannel(userId); chat != nil {
+			chats = append(chats, chat)
+		}
+		payload := mtproto.MakeUpdatesByUpdatesUsersChats(users, chats, updates...)
+		if userId == callerId {
+			_, _ = c.svcCtx.Dao.SyncClient.SyncUpdatesNotMe(c.ctx, &sync_service.TLSyncUpdatesNotMe{
+				UserId:        userId,
+				PermAuthKeyId: c.MD.PermAuthKeyId,
+				Updates:       payload,
+			})
+		} else {
+			_, _ = c.svcCtx.Dao.SyncClient.SyncPushUpdates(c.ctx, &sync_service.TLSyncPushUpdates{
+				UserId:  userId,
+				Updates: payload,
+			})
+		}
+	}
 }
 
 func (c *ChannelsCore) ensureChannelDialog(userId, channelId int64) {

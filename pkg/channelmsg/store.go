@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/teamgram/marmota/pkg/stores/sqlx"
 	"github.com/teamgram/proto/mtproto"
@@ -109,15 +110,77 @@ func (s *Store) LockPtsTx(tx *sqlx.Tx, channelId int64) (int32, error) {
 }
 
 func (s *Store) IncrementPtsTx(tx *sqlx.Tx, channelId int64) (int32, error) {
+	return s.IncrementPtsByTx(tx, channelId, 1)
+}
+
+func (s *Store) IncrementPtsByTx(tx *sqlx.Tx, channelId int64, ptsCount int32) (int32, error) {
+	if ptsCount <= 0 {
+		ptsCount = 1
+	}
 	pts, err := s.LockPtsTx(tx, channelId)
 	if err != nil {
 		return 0, err
 	}
-	pts++
+	pts += ptsCount
 	if _, err = tx.Exec("update channel_pts set pts = ? where channel_id = ?", pts, channelId); err != nil {
 		return 0, err
 	}
 	return pts, nil
+}
+
+type PtsUpdateDO struct {
+	Id         int64  `db:"id" json:"id"`
+	ChannelId  int64  `db:"channel_id" json:"channel_id"`
+	Pts        int32  `db:"pts" json:"pts"`
+	PtsCount   int32  `db:"pts_count" json:"pts_count"`
+	UpdateType int32  `db:"update_type" json:"update_type"`
+	UpdateData string `db:"update_data" json:"update_data"`
+	Date2      int64  `db:"date2" json:"date2"`
+}
+
+// AppendPtsUpdatesTx 在当前事务中追加一条或多条频道更新日志。
+// 同一次变更产生的多个 Update 共享同一个 pts，只有第一条带 pts_count。
+func (s *Store) AppendPtsUpdatesTx(tx *sqlx.Tx, channelId int64, pts, ptsCount int32, updates ...*mtproto.Update) error {
+	if len(updates) == 0 {
+		return nil
+	}
+	date2 := time.Now().Unix()
+	first := true
+	for _, update := range updates {
+		if update == nil {
+			continue
+		}
+		updateData, err := jsonx.MarshalToString(update)
+		if err != nil {
+			return err
+		}
+		count := int32(0)
+		if first {
+			count = ptsCount
+			first = false
+		}
+		if _, err = tx.Exec(
+			"insert into channel_pts_updates(channel_id, pts, pts_count, update_type, update_data, date2) values (?, ?, ?, ?, ?, ?)",
+			channelId, pts, count, mtproto.GetUpdateType(update), updateData, date2); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) SelectPtsUpdatesByGtPts(ctx context.Context, channelId int64, pts int32, limit int32) ([]PtsUpdateDO, error) {
+	if limit <= 0 || limit > 1000 {
+		limit = 1000
+	}
+	var rows []PtsUpdateDO
+	query := "select id, channel_id, pts, pts_count, update_type, update_data, date2 from channel_pts_updates where channel_id = ? and pts > ? order by pts asc, id asc limit ?"
+	if err := s.db.QueryRowsPartial(ctx, &rows, query, channelId, pts, limit); err != nil {
+		return nil, err
+	}
+	if rows == nil {
+		rows = []PtsUpdateDO{}
+	}
+	return rows, nil
 }
 
 func (s *Store) NextMessageIDTx(tx *sqlx.Tx, channelId int64) (int32, error) {

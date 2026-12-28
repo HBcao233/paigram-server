@@ -94,6 +94,30 @@ func TestValidateChannelAccess(t *testing.T) {
 	}
 }
 
+func TestChannelUpdateListIncludesParticipantUpdate(t *testing.T) {
+	participant := mtproto.MakeTLChannelParticipant(&mtproto.ChannelParticipant{
+		UserId: 2002,
+	}).To_ChannelParticipant()
+	m := &channelpb.MutableChannel{
+		Channel: mtproto.MakeTLChannel(&mtproto.Chat{
+			Id:        10,
+			Megagroup: true,
+		}).To_Chat(),
+		ChannelParticipants: []*mtproto.ChannelParticipant{participant},
+	}
+	updates := (&ChannelsCore{}).channelUpdateList(m, 1001, []int64{2002, 2002})
+	if len(updates) != 2 {
+		t.Fatalf("expected updateChannel + one participant update, got %d", len(updates))
+	}
+	if updates[0].GetPredicateName() != mtproto.Predicate_updateChannel || updates[0].GetChannelId() != 10 {
+		t.Fatalf("unexpected channel update: %+v", updates[0])
+	}
+	if updates[1].GetPredicateName() != mtproto.Predicate_updateChannelParticipant ||
+		updates[1].GetChannelId() != 10 || updates[1].GetUserId() != 2002 || updates[1].GetActorId() != 1001 {
+		t.Fatalf("unexpected participant update: %+v", updates[1])
+	}
+}
+
 func TestInputPeerUserId(t *testing.T) {
 	userId, err := inputPeerUserId(10, mtproto.MakeTLInputPeerUser(&mtproto.InputPeer{UserId: 20}).To_InputPeer())
 	if err != nil || userId != 20 {

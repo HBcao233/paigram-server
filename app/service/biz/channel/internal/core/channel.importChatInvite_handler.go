@@ -145,7 +145,13 @@ func (c *ChannelCore) ChannelImportChatInvite(in *channelpb.TLChannelImportChatI
 			result.Err = err2
 			return
 		}
-		if _, err2 = c.bumpPtsTx(tx, invite.ChannelId); err2 != nil {
+		var pts int32
+		pts, err2 = c.bumpPtsTx(tx, invite.ChannelId)
+		if err2 != nil {
+			result.Err = err2
+			return
+		}
+		if err2 = c.appendChannelUpdateTx(tx, invite.ChannelId, pts, in.SelfId, in.SelfId); err2 != nil {
 			result.Err = err2
 			return
 		}

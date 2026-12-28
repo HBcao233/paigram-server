@@ -128,7 +128,13 @@ func (c *ChannelCore) ChannelEditBanned(in *channelpb.TLChannelEditBanned) (*cha
 				return
 			}
 		}
-		if _, err2 = c.bumpPtsTx(tx, in.ChannelId); err2 != nil {
+		var pts int32
+		pts, err2 = c.bumpPtsTx(tx, in.ChannelId)
+		if err2 != nil {
+			result.Err = err2
+			return
+		}
+		if err2 = c.appendChannelUpdateTx(tx, in.ChannelId, pts, in.OperatorId, in.UserId); err2 != nil {
 			result.Err = err2
 			return
 		}

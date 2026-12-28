@@ -87,6 +87,15 @@ func (d *Dao) SendChannelMessagesV2(ctx context.Context, fromId, channelId int64
 				result.Err = err
 				return
 			}
+			update := mtproto.MakeTLUpdateNewChannelMessage(&mtproto.Update{
+				Message_MESSAGE: message,
+				Pts_INT32:       pts,
+				PtsCount:        1,
+			}).To_Update()
+			if err = d.ChannelStore.AppendPtsUpdatesTx(tx, channelId, pts, 1, update); err != nil {
+				result.Err = err
+				return
+			}
 			box := channelmsg.MakeMessageBox(fromId, do)
 			box.RandomId = outBox.RandomId
 			box.Pts = pts
@@ -133,6 +142,15 @@ func (d *Dao) EditChannelMessageV2(ctx context.Context, fromId, channelId int64,
 			result.Err = err2
 			return
 		}
+		update := mtproto.MakeTLUpdateEditChannelMessage(&mtproto.Update{
+			Message_MESSAGE: message,
+			Pts_INT32:       pts,
+			PtsCount:        1,
+		}).To_Update()
+		if err2 = d.ChannelStore.AppendPtsUpdatesTx(tx, channelId, pts, 1, update); err2 != nil {
+			result.Err = err2
+			return
+		}
 	})
 	if tR.Err != nil {
 		return nil, tR.Err
@@ -155,15 +173,30 @@ func (d *Dao) EditChannelMessageV2(ctx context.Context, fromId, channelId int64,
 }
 
 func (d *Dao) DeleteChannelMessagesV2(ctx context.Context, channelId int64, ids []int32) (int32, error) {
+	if len(ids) == 0 {
+		pts, _ := d.ChannelStore.SelectPts(ctx, channelId)
+		return pts, nil
+	}
+	ptsCount := int32(len(ids))
 	var pts int32
 	tR := sqlx.TxWrapper(ctx, d.DB, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
 		var err error
-		pts, err = d.ChannelStore.IncrementPtsTx(tx, channelId)
+		pts, err = d.ChannelStore.IncrementPtsByTx(tx, channelId, ptsCount)
 		if err != nil {
 			result.Err = err
 			return
 		}
-		_, result.Err = d.ChannelStore.SoftDeleteByIDsTx(tx, channelId, ids)
+		if _, err = d.ChannelStore.SoftDeleteByIDsTx(tx, channelId, ids); err != nil {
+			result.Err = err
+			return
+		}
+		update := mtproto.MakeTLUpdateDeleteChannelMessages(&mtproto.Update{
+			ChannelId: channelId,
+			Messages:  ids,
+			Pts_INT32: pts,
+			PtsCount:  ptsCount,
+		}).To_Update()
+		result.Err = d.ChannelStore.AppendPtsUpdatesTx(tx, channelId, pts, ptsCount, update)
 	})
 	if tR.Err != nil {
 		return 0, tR.Err
@@ -181,7 +214,18 @@ func (d *Dao) UpdateChannelPinnedMessageV2(ctx context.Context, channelId int64,
 			result.Err = err
 			return
 		}
-		_, result.Err = d.ChannelStore.UpdatePinnedTx(tx, channelId, id, pinned)
+		if _, err = d.ChannelStore.UpdatePinnedTx(tx, channelId, id, pinned); err != nil {
+			result.Err = err
+			return
+		}
+		update := mtproto.MakeTLUpdatePinnedChannelMessages(&mtproto.Update{
+			Pinned:    pinned,
+			ChannelId: channelId,
+			Messages:  []int32{id},
+			Pts_INT32: pts,
+			PtsCount:  1,
+		}).To_Update()
+		result.Err = d.ChannelStore.AppendPtsUpdatesTx(tx, channelId, pts, 1, update)
 	})
 	if tR.Err != nil {
 		return 0, tR.Err
@@ -199,15 +243,27 @@ func (d *Dao) UnpinAllChannelMessagesV2(ctx context.Context, channelId int64) ([
 		pts, _ := d.ChannelStore.SelectPts(ctx, channelId)
 		return idList, pts, nil
 	}
+	ptsCount := int32(len(idList))
 	var pts int32
 	tR := sqlx.TxWrapper(ctx, d.DB, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
 		var err2 error
-		pts, err2 = d.ChannelStore.IncrementPtsTx(tx, channelId)
+		pts, err2 = d.ChannelStore.IncrementPtsByTx(tx, channelId, ptsCount)
 		if err2 != nil {
 			result.Err = err2
 			return
 		}
-		_, result.Err = d.ChannelStore.UpdateUnpinnedAllTx(tx, channelId)
+		if _, err2 = d.ChannelStore.UpdateUnpinnedAllTx(tx, channelId); err2 != nil {
+			result.Err = err2
+			return
+		}
+		update := mtproto.MakeTLUpdatePinnedChannelMessages(&mtproto.Update{
+			Pinned:    false,
+			ChannelId: channelId,
+			Messages:  idList,
+			Pts_INT32: pts,
+			PtsCount:  ptsCount,
+		}).To_Update()
+		result.Err = d.ChannelStore.AppendPtsUpdatesTx(tx, channelId, pts, ptsCount, update)
 	})
 	if tR.Err != nil {
 		return nil, 0, tR.Err
@@ -245,15 +301,26 @@ func (d *Dao) DeleteChannelHistoryForEveryoneV2(ctx context.Context, channelId i
 		pts, _ := d.ChannelStore.SelectPts(ctx, channelId)
 		return ids, pts, nil
 	}
+	ptsCount := int32(len(ids))
 	var pts int32
 	tR := sqlx.TxWrapper(ctx, d.DB, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
 		var err2 error
-		pts, err2 = d.ChannelStore.IncrementPtsTx(tx, channelId)
+		pts, err2 = d.ChannelStore.IncrementPtsByTx(tx, channelId, ptsCount)
 		if err2 != nil {
 			result.Err = err2
 			return
 		}
-		_, result.Err = d.ChannelStore.SoftDeleteAllTx(tx, channelId, maxId)
+		if _, err2 = d.ChannelStore.SoftDeleteAllTx(tx, channelId, maxId); err2 != nil {
+			result.Err = err2
+			return
+		}
+		update := mtproto.MakeTLUpdateDeleteChannelMessages(&mtproto.Update{
+			ChannelId: channelId,
+			Messages:  ids,
+			Pts_INT32: pts,
+			PtsCount:  ptsCount,
+		}).To_Update()
+		result.Err = d.ChannelStore.AppendPtsUpdatesTx(tx, channelId, pts, ptsCount, update)
 	})
 	if tR.Err != nil {
 		return nil, 0, tR.Err
