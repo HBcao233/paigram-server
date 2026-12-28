@@ -10,11 +10,15 @@
 package core
 
 import (
+	"fmt"
+
 	"github.com/teamgram/proto/mtproto"
 	"github.com/teamgram/teamgram-server/app/service/biz/updates/updates"
 	"github.com/teamgram/teamgram-server/pkg/channelmsg"
 	"github.com/zeromicro/go-zero/core/jsonx"
 )
+
+const maxChannelPtsUpdateGroupRows = 2000
 
 func buildPtsUpdatePage(rows []channelmsg.PtsUpdateDO, limit int) []channelmsg.PtsUpdateDO {
 	if limit <= 0 {
@@ -42,21 +46,21 @@ func channelDifferenceFirstPtsTooOld(first *channelmsg.PtsUpdateDO, requestedPts
 	return startPts > requestedPts
 }
 
-func (c *UpdatesCore) decodeChannelPtsUpdates(rows []channelmsg.PtsUpdateDO) ([]*mtproto.Message, []*mtproto.Update) {
+func (c *UpdatesCore) decodeChannelPtsUpdates(rows []channelmsg.PtsUpdateDO) ([]*mtproto.Message, []*mtproto.Update, error) {
 	newMessages := make([]*mtproto.Message, 0)
 	otherUpdates := make([]*mtproto.Update, 0)
 	for _, row := range rows {
 		update := &mtproto.Update{}
 		if err := jsonx.UnmarshalFromString(row.UpdateData, update); err != nil {
 			c.Logger.Errorf("unmarshal channel pts update(%d) error: %v", row.Id, err)
-			continue
+			return nil, nil, fmt.Errorf("unmarshal channel pts update %d: %w", row.Id, err)
 		}
 		update = update.FixData()
 		if update.GetPredicateName() != mtproto.Predicate_updateNewChannelMessage &&
 			row.UpdateType != 0 &&
 			mtproto.GetUpdateType(update) != row.UpdateType {
 			c.Logger.Errorf("channel pts update(%d) data type mismatch", row.Id)
-			continue
+			return nil, nil, fmt.Errorf("channel pts update %d data type mismatch", row.Id)
 		}
 		if update.GetPredicateName() == mtproto.Predicate_updateNewChannelMessage {
 			if msg := update.GetMessage_MESSAGE(); msg != nil {
@@ -66,7 +70,7 @@ func (c *UpdatesCore) decodeChannelPtsUpdates(rows []channelmsg.PtsUpdateDO) ([]
 		}
 		otherUpdates = append(otherUpdates, update)
 	}
-	return newMessages, otherUpdates
+	return newMessages, otherUpdates, nil
 }
 
 // UpdatesGetChannelDifferenceV2
@@ -74,6 +78,17 @@ func (c *UpdatesCore) decodeChannelPtsUpdates(rows []channelmsg.PtsUpdateDO) ([]
 func (c *UpdatesCore) UpdatesGetChannelDifferenceV2(in *updates.TLUpdatesGetChannelDifferenceV2) (*updates.ChannelDifference, error) {
 	if in.ChannelId <= 0 {
 		return nil, mtproto.ErrChannelInvalid
+	}
+	if in.UserId <= 0 {
+		return nil, mtproto.ErrInputRequestInvalid
+	}
+	ok, err := c.svcCtx.Dao.ChannelStore.IsActiveChannelParticipant(c.ctx, in.ChannelId, in.UserId)
+	if err != nil {
+		c.Logger.Errorf("updates.getChannelDifferenceV2 - check participant(%d, %d) error: %v", in.ChannelId, in.UserId, err)
+		return nil, err
+	}
+	if !ok {
+		return nil, mtproto.ErrChannelPrivate
 	}
 
 	currentPts, err := c.svcCtx.Dao.ChannelStore.SelectPts(c.ctx, in.ChannelId)
@@ -124,11 +139,17 @@ func (c *UpdatesCore) UpdatesGetChannelDifferenceV2(in *updates.TLUpdatesGetChan
 		if rows[limit].Pts > cutoffPts {
 			page = rows[:limit]
 		} else {
-			page, err = c.svcCtx.Dao.ChannelStore.SelectPtsUpdatesByPtsRange(c.ctx, in.ChannelId, in.Pts, cutoffPts)
+			page, err = c.svcCtx.Dao.ChannelStore.SelectPtsUpdatesByPtsRange(
+				c.ctx, in.ChannelId, in.Pts, cutoffPts, maxChannelPtsUpdateGroupRows+1)
 			if err != nil {
 				c.Logger.Errorf("updates.getChannelDifferenceV2 - select update range(%d, %d, %d) error: %v",
 					in.ChannelId, in.Pts, cutoffPts, err)
 				return nil, err
+			}
+			if len(page) > maxChannelPtsUpdateGroupRows {
+				c.Logger.Errorf("updates.getChannelDifferenceV2 - update group(%d, %d) exceeds %d rows",
+					in.ChannelId, cutoffPts, maxChannelPtsUpdateGroupRows)
+				return updates.MakeChannelDifferenceTooLong(currentPts), nil
 			}
 		}
 	}
@@ -150,7 +171,11 @@ func (c *UpdatesCore) UpdatesGetChannelDifferenceV2(in *updates.TLUpdatesGetChan
 		}
 	}
 
-	newMessages, otherUpdates := c.decodeChannelPtsUpdates(page)
+	newMessages, otherUpdates, err := c.decodeChannelPtsUpdates(page)
+	if err != nil {
+		c.Logger.Errorf("updates.getChannelDifferenceV2 - decode updates(%d, %d) error: %v", in.ChannelId, in.Pts, err)
+		return updates.MakeChannelDifferenceTooLong(currentPts), nil
+	}
 	if final {
 		return updates.MakeChannelDifference(lastPts, newMessages, otherUpdates), nil
 	}

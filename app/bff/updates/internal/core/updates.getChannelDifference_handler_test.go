@@ -95,12 +95,22 @@ func TestBuildChannelDifferenceResponseVariants(t *testing.T) {
 	users := []*mtproto.User{mtproto.MakeTLUser(&mtproto.User{Id: 1001}).To_User()}
 	chats := []*mtproto.Chat{channelChat}
 
-	empty := buildChannelDifferenceResponse(updates.MakeChannelDifferenceEmpty(3), channelChat, users, chats)
+	empty := buildChannelDifferenceResponse(updates.MakeChannelDifferenceEmpty(3), channelChat, nil, nil, users, chats)
 	if empty.GetPredicateName() != mtproto.Predicate_updates_channelDifferenceEmpty || empty.GetPts() != 3 {
 		t.Fatalf("unexpected empty response: %+v", empty)
 	}
 
-	tooLong := buildChannelDifferenceResponse(updates.MakeChannelDifferenceTooLong(8), channelChat, users, chats)
+	msg := mtproto.MakeTLMessage(&mtproto.Message{Id: 11}).To_Message()
+	toolongDialog := mtproto.MakeTLDialog(&mtproto.Dialog{
+		Peer:           mtproto.MakePeerChannel(10),
+		TopMessage:     11,
+		UnreadCount:    2,
+		NotifySettings: mtproto.MakeTLPeerNotifySettings(&mtproto.PeerNotifySettings{}).To_PeerNotifySettings(),
+		Pts:            wrapperspb.Int32(7),
+	}).To_Dialog()
+	tooLong := buildChannelDifferenceResponse(
+		updates.MakeChannelDifferenceTooLong(8),
+		channelChat, toolongDialog, []*mtproto.Message{msg}, users, chats)
 	if tooLong.GetPredicateName() != mtproto.Predicate_updates_channelDifferenceTooLong || !tooLong.GetFinal() {
 		t.Fatalf("unexpected tooLong response: %+v", tooLong)
 	}
@@ -110,11 +120,16 @@ func TestBuildChannelDifferenceResponseVariants(t *testing.T) {
 	if tooLong.GetDialog().GetPts().GetValue() != 8 {
 		t.Fatalf("tooLong dialog should carry current pts, got %v", tooLong.GetDialog().GetPts())
 	}
+	if tooLong.GetDialog().GetTopMessage() != 11 || tooLong.GetDialog().GetUnreadCount() != 2 {
+		t.Fatalf("tooLong should preserve real dialog state, got %+v", tooLong.GetDialog())
+	}
+	if len(tooLong.GetMessages()) != 1 || tooLong.GetMessages()[0].GetId() != 11 {
+		t.Fatalf("tooLong should include recent messages, got %+v", tooLong.GetMessages())
+	}
 
-	msg := mtproto.MakeTLMessage(&mtproto.Message{Id: 11}).To_Message()
 	slice := buildChannelDifferenceResponse(
 		updates.MakeChannelDifferenceSlice(5, []*mtproto.Message{msg}, []*mtproto.Update{}),
-		channelChat, users, chats)
+		channelChat, nil, nil, users, chats)
 	if slice.GetPredicateName() != mtproto.Predicate_updates_channelDifference || slice.GetFinal() {
 		t.Fatalf("non-final slice should map to non-final difference: %+v", slice)
 	}
@@ -124,8 +139,34 @@ func TestBuildChannelDifferenceResponseVariants(t *testing.T) {
 
 	finalDiff := buildChannelDifferenceResponse(
 		updates.MakeChannelDifference(6, []*mtproto.Message{msg}, []*mtproto.Update{}),
-		channelChat, users, chats)
+		channelChat, nil, nil, users, chats)
 	if !finalDiff.GetFinal() || finalDiff.GetPts() != 6 {
 		t.Fatalf("unexpected final difference: %+v", finalDiff)
+	}
+}
+
+func TestCollectChannelParticipantUserIds(t *testing.T) {
+	idHelper := mtproto.NewIDListHelper(1001)
+	update := mtproto.MakeTLUpdateChannelParticipant(&mtproto.Update{
+		ChannelId: 10,
+		ActorId:   2001,
+		UserId:    2002,
+		NewParticipant_FLAGCHANNELPARTICIPANT: mtproto.MakeTLChannelParticipant(&mtproto.ChannelParticipant{
+			UserId: 2002,
+		}).To_ChannelParticipant(),
+		PrevParticipant_FLAGCHANNELPARTICIPANT: mtproto.MakeTLChannelParticipant(&mtproto.ChannelParticipant{
+			UserId: 2003,
+		}).To_ChannelParticipant(),
+	}).To_Update()
+	collectChannelParticipantUserIds(idHelper, []*mtproto.Update{update})
+	joined := idHelper.UserIdList
+	want := map[int64]bool{1001: true, 2001: true, 2002: true, 2003: true}
+	if len(joined) != len(want) {
+		t.Fatalf("unexpected collected users: %v", joined)
+	}
+	for _, id := range joined {
+		if !want[id] {
+			t.Fatalf("unexpected collected user %d: %v", id, joined)
+		}
 	}
 }

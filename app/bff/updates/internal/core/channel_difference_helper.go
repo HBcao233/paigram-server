@@ -4,10 +4,14 @@ import (
 	"github.com/teamgram/proto/mtproto"
 	channelpb "github.com/teamgram/teamgram-server/app/service/biz/channel/channel"
 	chatpb "github.com/teamgram/teamgram-server/app/service/biz/chat/chat"
+	dialogpb "github.com/teamgram/teamgram-server/app/service/biz/dialog/dialog"
+	messagepb "github.com/teamgram/teamgram-server/app/service/biz/message/message"
 	"github.com/teamgram/teamgram-server/app/service/biz/updates/updates"
 	userpb "github.com/teamgram/teamgram-server/app/service/biz/user/user"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
+
+const channelDifferenceTooLongMessageLimit = 20
 
 func (c *UpdatesCore) selfId() int64 {
 	if c.MD == nil {
@@ -88,6 +92,21 @@ func fixChannelMessageOut(messages []*mtproto.Message, selfId int64) {
 	}
 }
 
+func collectChannelParticipantUserIds(idHelper *mtproto.IDListHelper, updateList []*mtproto.Update) {
+	for _, upd := range updateList {
+		if upd == nil || upd.GetPredicateName() != mtproto.Predicate_updateChannelParticipant {
+			continue
+		}
+		idHelper.AppendUsers(upd.GetActorId(), upd.GetUserId())
+		if p := upd.GetNewParticipant_FLAGCHANNELPARTICIPANT(); p != nil {
+			idHelper.PickByChannelParticipant(p)
+		}
+		if p := upd.GetPrevParticipant_FLAGCHANNELPARTICIPANT(); p != nil {
+			idHelper.PickByChannelParticipant(p)
+		}
+	}
+}
+
 func (c *UpdatesCore) getUsers(selfId int64, ids ...int64) []*mtproto.User {
 	idList := make([]int64, 0, len(ids)+1)
 	seen := make(map[int64]struct{}, len(ids)+1)
@@ -156,9 +175,72 @@ func (c *UpdatesCore) getChats(selfId int64, chatIds, channelIds []int64) []*mtp
 	return chats
 }
 
+func buildFallbackChannelDialog(channelId int64, pts int32) *mtproto.Dialog {
+	return mtproto.MakeTLDialog(&mtproto.Dialog{
+		Peer:           mtproto.MakePeerChannel(channelId),
+		NotifySettings: mtproto.MakeTLPeerNotifySettings(&mtproto.PeerNotifySettings{}).To_PeerNotifySettings(),
+		Pts:            wrapperspb.Int32(pts),
+	}).To_Dialog()
+}
+
+func (c *UpdatesCore) loadChannelDifferenceTooLong(
+	selfId, channelId int64,
+	pts int32,
+	channelChat *mtproto.Chat) (*mtproto.Dialog, []*mtproto.Message) {
+	var (
+		dialog   *mtproto.Dialog
+		messages []*mtproto.Message
+	)
+	if c.svcCtx != nil && c.svcCtx.Dao != nil {
+		if c.svcCtx.Dao.DialogClient != nil {
+			ext, err := c.svcCtx.Dao.DialogClient.DialogGetDialogById(c.ctx, &dialogpb.TLDialogGetDialogById{
+				UserId:   selfId,
+				PeerType: mtproto.PEER_CHANNEL,
+				PeerId:   channelId,
+			})
+			if err == nil && ext != nil && ext.GetDialog() != nil {
+				dialog = ext.GetDialog()
+			}
+		}
+		if c.svcCtx.Dao.MessageClient != nil {
+			boxes, err := c.svcCtx.Dao.MessageClient.MessageGetHistoryMessages(c.ctx, &messagepb.TLMessageGetHistoryMessages{
+				UserId:   selfId,
+				PeerType: mtproto.PEER_CHANNEL,
+				PeerId:   channelId,
+				Limit:    channelDifferenceTooLongMessageLimit,
+			})
+			if err == nil && boxes != nil {
+				boxes.Visit(selfId, func(list []*mtproto.Message) {
+					messages = list
+				}, nil, nil, nil)
+			}
+		}
+	}
+	if dialog == nil {
+		dialog = buildFallbackChannelDialog(channelId, pts)
+	}
+	if dialog.Peer == nil {
+		if channelChat != nil && channelChat.GetId() > 0 {
+			dialog.Peer = mtproto.MakePeerChannel(channelChat.GetId())
+		} else {
+			dialog.Peer = mtproto.MakePeerChannel(channelId)
+		}
+	}
+	if dialog.NotifySettings == nil {
+		dialog.NotifySettings = mtproto.MakeTLPeerNotifySettings(&mtproto.PeerNotifySettings{}).To_PeerNotifySettings()
+	}
+	dialog.Pts = wrapperspb.Int32(pts)
+	if messages == nil {
+		messages = []*mtproto.Message{}
+	}
+	return dialog, messages
+}
+
 func buildChannelDifferenceResponse(
 	diff *updates.ChannelDifference,
 	channelChat *mtproto.Chat,
+	dialog *mtproto.Dialog,
+	messages []*mtproto.Message,
 	users []*mtproto.User,
 	chats []*mtproto.Chat) *mtproto.Updates_ChannelDifference {
 	if diff.GetPredicateName() == updates.Predicate_channelDifferenceEmpty {
@@ -168,15 +250,27 @@ func buildChannelDifferenceResponse(
 		}).To_Updates_ChannelDifference()
 	}
 	if diff.GetPredicateName() == updates.Predicate_channelDifferenceTooLong {
-		dialog := mtproto.MakeTLDialog(&mtproto.Dialog{
-			Peer:           mtproto.MakePeerChannel(channelChat.GetId()),
-			NotifySettings: mtproto.MakeTLPeerNotifySettings(&mtproto.PeerNotifySettings{}).To_PeerNotifySettings(),
-			Pts:            wrapperspb.Int32(diff.GetPts()),
-		}).To_Dialog()
+		channelId := int64(0)
+		if channelChat != nil {
+			channelId = channelChat.GetId()
+		}
+		if dialog == nil {
+			dialog = buildFallbackChannelDialog(channelId, diff.GetPts())
+		}
+		if dialog.Peer == nil {
+			dialog.Peer = mtproto.MakePeerChannel(channelId)
+		}
+		if dialog.NotifySettings == nil {
+			dialog.NotifySettings = mtproto.MakeTLPeerNotifySettings(&mtproto.PeerNotifySettings{}).To_PeerNotifySettings()
+		}
+		dialog.Pts = wrapperspb.Int32(diff.GetPts())
+		if messages == nil {
+			messages = []*mtproto.Message{}
+		}
 		return mtproto.MakeTLUpdatesChannelDifferenceTooLong(&mtproto.Updates_ChannelDifference{
 			Final:    true,
 			Dialog:   dialog,
-			Messages: []*mtproto.Message{},
+			Messages: messages,
 			Chats:    chats,
 			Users:    users,
 		}).To_Updates_ChannelDifference()

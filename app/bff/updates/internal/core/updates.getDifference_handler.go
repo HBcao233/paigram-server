@@ -97,6 +97,7 @@ func (c *UpdatesCore) UpdatesGetDifference(in *mtproto.TLUpdatesGetDifference) (
 
 	idHelper.PickByMessages(rDifference.NewMessages...)
 	idHelper.PickByUpdates(rDifference.OtherUpdates...)
+	collectChannelParticipantUserIds(idHelper, rDifference.OtherUpdates)
 
 	idHelper.Visit(
 		func(userIdList []int64) {

@@ -28,5 +28,7 @@ type Config struct {
 	UserClient        zrpc.RpcClientConf
 	ChatClient        zrpc.RpcClientConf
 	ChannelClient     zrpc.RpcClientConf
+	DialogClient      zrpc.RpcClientConf
+	MessageClient     zrpc.RpcClientConf
 	AuthsessionClient zrpc.RpcClientConf
 }

@@ -95,6 +95,21 @@ func (s *Store) SelectPts(ctx context.Context, channelId int64) (int32, error) {
 	return r.Pts, nil
 }
 
+func (s *Store) SelectPtsTx(tx *sqlx.Tx, channelId int64) (int32, error) {
+	type row struct {
+		Pts int32 `db:"pts"`
+	}
+	r := &row{}
+	err := tx.QueryRowPartial(r, "select pts from channel_pts where channel_id = ?", channelId)
+	if err != nil {
+		if errors.Is(err, sqlx.ErrNotFound) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	return r.Pts, nil
+}
+
 func (s *Store) LockPtsTx(tx *sqlx.Tx, channelId int64) (int32, error) {
 	if _, err := tx.Exec("insert ignore into channel_pts(channel_id, pts, qts, seq) values (?, 1, 0, 0)", channelId); err != nil {
 		return 0, err
@@ -138,6 +153,11 @@ type PtsUpdateDO struct {
 	Date2      int64  `db:"date2" json:"date2"`
 }
 
+// PtsUpdatesRetentionSeconds bounds the persistent channel difference log.
+// Older rows are pruned opportunistically when new updates are appended; a
+// client whose pts is older than the retained log receives channelDifferenceTooLong.
+const PtsUpdatesRetentionSeconds int64 = 7 * 24 * 3600
+
 // AppendPtsUpdatesTx 在当前事务中追加一条或多条频道更新日志。
 // 同一次变更产生的多个 Update 共享同一个 pts，只有第一条带 pts_count。
 func (s *Store) AppendPtsUpdatesTx(tx *sqlx.Tx, channelId int64, pts, ptsCount int32, updates ...*mtproto.Update) error {
@@ -165,7 +185,10 @@ func (s *Store) AppendPtsUpdatesTx(tx *sqlx.Tx, channelId int64, pts, ptsCount i
 			return err
 		}
 	}
-	return nil
+	_, err := tx.Exec(
+		"delete from channel_pts_updates where channel_id = ? and date2 < ?",
+		channelId, date2-PtsUpdatesRetentionSeconds)
+	return err
 }
 
 func (s *Store) SelectPtsUpdatesByGtPts(ctx context.Context, channelId int64, pts int32, limit int32) ([]PtsUpdateDO, error) {
@@ -183,16 +206,31 @@ func (s *Store) SelectPtsUpdatesByGtPts(ctx context.Context, channelId int64, pt
 	return rows, nil
 }
 
-func (s *Store) SelectPtsUpdatesByPtsRange(ctx context.Context, channelId int64, gtPts, ltePts int32) ([]PtsUpdateDO, error) {
+func (s *Store) SelectPtsUpdatesByPtsRange(ctx context.Context, channelId int64, gtPts, ltePts, limit int32) ([]PtsUpdateDO, error) {
+	if limit <= 0 || limit > 5001 {
+		limit = 5001
+	}
 	var rows []PtsUpdateDO
-	query := "select id, channel_id, pts, pts_count, update_type, update_data, date2 from channel_pts_updates where channel_id = ? and pts > ? and pts <= ? order by pts asc, id asc"
-	if err := s.db.QueryRowsPartial(ctx, &rows, query, channelId, gtPts, ltePts); err != nil {
+	query := "select id, channel_id, pts, pts_count, update_type, update_data, date2 from channel_pts_updates where channel_id = ? and pts > ? and pts <= ? order by pts asc, id asc limit ?"
+	if err := s.db.QueryRowsPartial(ctx, &rows, query, channelId, gtPts, ltePts, limit); err != nil {
 		return nil, err
 	}
 	if rows == nil {
 		rows = []PtsUpdateDO{}
 	}
 	return rows, nil
+}
+
+func (s *Store) IsActiveChannelParticipant(ctx context.Context, channelId, userId int64) (bool, error) {
+	type row struct {
+		Count int32 `db:"count"`
+	}
+	r := &row{}
+	query := "select count(*) as count from channel_participants p join channels c on c.id = p.channel_id where p.channel_id = ? and p.user_id = ? and p.state = 0 and c.deactivated = 0"
+	if err := s.db.QueryRowPartial(ctx, r, query, channelId, userId); err != nil {
+		return false, err
+	}
+	return r.Count > 0, nil
 }
 
 func (s *Store) SelectFirstPtsUpdate(ctx context.Context, channelId int64) (*PtsUpdateDO, error) {
@@ -336,6 +374,18 @@ func (s *Store) SelectPinnedIDs(ctx context.Context, channelId int64, minId int3
 	var ids []int32
 	query := "select id from channel_messages where channel_id = ? and deleted = 0 and pinned = 1 and id > ? order by id desc"
 	if err := s.db.QueryRowsPartial(ctx, &ids, query, channelId, minId); err != nil {
+		return nil, err
+	}
+	if ids == nil {
+		ids = []int32{}
+	}
+	return ids, nil
+}
+
+func (s *Store) SelectPinnedIDsForUpdateTx(tx *sqlx.Tx, channelId int64) ([]int32, error) {
+	var ids []int32
+	query := "select id from channel_messages where channel_id = ? and deleted = 0 and pinned = 1 order by id desc for update"
+	if err := tx.QueryRowsPartial(&ids, query, channelId); err != nil {
 		return nil, err
 	}
 	if ids == nil {

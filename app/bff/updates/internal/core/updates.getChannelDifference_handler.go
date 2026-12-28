@@ -67,15 +67,26 @@ func (c *UpdatesCore) UpdatesGetChannelDifference(in *mtproto.TLUpdatesGetChanne
 
 	channelChat := m.ToUnsafeChannel(selfId)
 	if diff.GetPredicateName() == updates.Predicate_channelDifferenceEmpty {
-		return buildChannelDifferenceResponse(diff, channelChat, nil, nil), nil
+		return buildChannelDifferenceResponse(diff, channelChat, nil, nil, nil, nil), nil
 	}
 
-	diff.NewMessages = applyChannelDifferenceFilter(in.GetFilter(), diff.GetNewMessages())
-	fixChannelMessageOut(diff.NewMessages, selfId)
+	var (
+		tooLongDialog   *mtproto.Dialog
+		tooLongMessages []*mtproto.Message
+	)
+	if diff.GetPredicateName() == updates.Predicate_channelDifferenceTooLong {
+		tooLongDialog, tooLongMessages = c.loadChannelDifferenceTooLong(selfId, channelId, diff.GetPts(), channelChat)
+		fixChannelMessageOut(tooLongMessages, selfId)
+	} else {
+		diff.NewMessages = applyChannelDifferenceFilter(in.GetFilter(), diff.GetNewMessages())
+		fixChannelMessageOut(diff.NewMessages, selfId)
+	}
 
 	idHelper := mtproto.NewIDListHelper(selfId)
 	idHelper.PickByMessages(diff.GetNewMessages()...)
+	idHelper.PickByMessages(tooLongMessages...)
 	idHelper.PickByUpdates(diff.GetOtherUpdates()...)
+	collectChannelParticipantUserIds(idHelper, diff.GetOtherUpdates())
 
 	channelIds := append([]int64{channelId}, idHelper.ChannelIdList...)
 	chats := c.getChats(selfId, idHelper.ChatIdList, channelIds)
@@ -93,5 +104,5 @@ func (c *UpdatesCore) UpdatesGetChannelDifference(in *mtproto.TLUpdatesGetChanne
 	}
 	users := c.getUsers(selfId, idHelper.UserIdList...)
 
-	return buildChannelDifferenceResponse(diff, channelChat, users, chats), nil
+	return buildChannelDifferenceResponse(diff, channelChat, tooLongDialog, tooLongMessages, users, chats), nil
 }

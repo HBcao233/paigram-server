@@ -110,15 +110,31 @@ func TestDecodeChannelPtsUpdates(t *testing.T) {
 	rows := []channelmsg.PtsUpdateDO{
 		{Id: 1, Pts: 5, PtsCount: 1, UpdateType: mtproto.GetUpdateType(newMsgUpdate), UpdateData: newData},
 		{Id: 2, Pts: 5, PtsCount: 0, UpdateType: mtproto.GetUpdateType(deleteUpdate), UpdateData: deleteData},
-		{Id: 3, Pts: 6, PtsCount: 1, UpdateType: 123, UpdateData: "{bad json"},
 	}
 
-	newMessages, otherUpdates := c.decodeChannelPtsUpdates(rows)
+	newMessages, otherUpdates, err := c.decodeChannelPtsUpdates(rows)
+	if err != nil {
+		t.Fatalf("unexpected decode error: %v", err)
+	}
 	if len(newMessages) != 1 || newMessages[0].GetId() != 11 || newMessages[0].GetMessage() != "hello" {
 		t.Fatalf("unexpected new messages: %+v", newMessages)
 	}
 	if len(otherUpdates) != 1 || otherUpdates[0].GetPredicateName() != mtproto.Predicate_updateDeleteChannelMessages {
 		t.Fatalf("unexpected other updates: %+v", otherUpdates)
+	}
+
+	badJSONRows := append(rows, channelmsg.PtsUpdateDO{
+		Id: 3, Pts: 6, PtsCount: 1, UpdateType: 123, UpdateData: "{bad json",
+	})
+	if _, _, err = c.decodeChannelPtsUpdates(badJSONRows); err == nil {
+		t.Fatal("corrupted update log row must fail decoding so pts cannot advance past it")
+	}
+
+	mismatchedRows := append(rows, channelmsg.PtsUpdateDO{
+		Id: 4, Pts: 6, PtsCount: 1, UpdateType: 123, UpdateData: deleteData,
+	})
+	if _, _, err = c.decodeChannelPtsUpdates(mismatchedRows); err == nil {
+		t.Fatal("mismatched update log row must fail decoding so pts cannot advance past it")
 	}
 }
 

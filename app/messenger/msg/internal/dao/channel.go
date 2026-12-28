@@ -235,25 +235,32 @@ func (d *Dao) UpdateChannelPinnedMessageV2(ctx context.Context, channelId int64,
 }
 
 func (d *Dao) UnpinAllChannelMessagesV2(ctx context.Context, channelId int64) ([]int32, int32, error) {
-	idList, err := d.ChannelStore.SelectPinnedIDs(ctx, channelId, 0)
-	if err != nil {
-		return nil, 0, err
-	}
-	if len(idList) == 0 {
-		pts, _ := d.ChannelStore.SelectPts(ctx, channelId)
-		return idList, pts, nil
-	}
-	ptsCount := int32(len(idList))
-	var pts int32
+	var (
+		idList []int32
+		pts    int32
+	)
 	tR := sqlx.TxWrapper(ctx, d.DB, func(tx *sqlx.Tx, result *sqlx.StoreResult) {
-		var err2 error
-		pts, err2 = d.ChannelStore.IncrementPtsByTx(tx, channelId, ptsCount)
-		if err2 != nil {
-			result.Err = err2
+		var err error
+		idList, err = d.ChannelStore.SelectPinnedIDsForUpdateTx(tx, channelId)
+		if err != nil {
+			result.Err = err
 			return
 		}
-		if _, err2 = d.ChannelStore.UpdateUnpinnedAllTx(tx, channelId); err2 != nil {
-			result.Err = err2
+		if len(idList) == 0 {
+			pts, err = d.ChannelStore.SelectPtsTx(tx, channelId)
+			if err != nil {
+				result.Err = err
+			}
+			return
+		}
+		ptsCount := int32(len(idList))
+		pts, err = d.ChannelStore.IncrementPtsByTx(tx, channelId, ptsCount)
+		if err != nil {
+			result.Err = err
+			return
+		}
+		if _, err = d.ChannelStore.UpdateUnpinnedAllTx(tx, channelId); err != nil {
+			result.Err = err
 			return
 		}
 		update := mtproto.MakeTLUpdatePinnedChannelMessages(&mtproto.Update{
