@@ -45,13 +45,7 @@ func (c *ChatInvitesCore) MessagesGetChatInviteImporters(in *mtproto.TLMessagesG
 	if in.GetQ().GetValue() != "" && link.GetValue() != "" {
 		// TODO: add ErrSearchWithLinkNotSupported
 		err := mtproto.ErrSearchWithLinkNotSupported
-		c.Logger.Errorf("messages.getChatInviteImporters - error: ", err)
-		return nil, err
-	}
-
-	if !peer.IsChat() {
-		err := mtproto.ErrPeerIdInvalid
-		c.Logger.Errorf("messages.getChatInviteImporters - error: ", err)
+		c.Logger.Errorf("messages.getChatInviteImporters - error: %v", err)
 		return nil, err
 	}
 
@@ -65,7 +59,7 @@ func (c *ChatInvitesCore) MessagesGetChatInviteImporters(in *mtproto.TLMessagesG
 		Users:     []*mtproto.User{},
 	}).To_Messages_ChatInviteImporters()
 
-	inviteImporters, err := c.svcCtx.Dao.ChatClient.ChatGetChatInviteImporters(c.ctx, &chatpb.TLChatGetChatInviteImporters{
+	req := &chatpb.TLChatGetChatInviteImporters{
 		SelfId:     c.MD.UserId,
 		ChatId:     peer.PeerId,
 		Requested:  in.Requested,
@@ -74,9 +68,22 @@ func (c *ChatInvitesCore) MessagesGetChatInviteImporters(in *mtproto.TLMessagesG
 		OffsetDate: in.OffsetDate,
 		OffsetUser: offsetPeer.PeerId,
 		Limit:      limit,
-	})
+	}
+
+	var (
+		inviteImporters *chatpb.Vector_ChatInviteImporter
+		err             error
+	)
+	switch {
+	case peer.IsChat():
+		inviteImporters, err = c.svcCtx.Dao.ChatClient.ChatGetChatInviteImporters(c.ctx, req)
+	case peer.IsChannel():
+		inviteImporters, err = c.svcCtx.Dao.ChannelClient.ChannelGetChatInviteImporters(c.ctx, req)
+	default:
+		err = mtproto.ErrPeerIdInvalid
+	}
 	if err != nil {
-		c.Logger.Errorf("messages.getChatInviteImporters - error: ", err)
+		c.Logger.Errorf("messages.getChatInviteImporters - error: %v", err)
 		return nil, err
 	}
 

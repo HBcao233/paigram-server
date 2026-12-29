@@ -211,4 +211,5 @@ service RPCChannel {
   rpc channel_exportChatInvite(TL_channel_exportChatInvite) returns (mtproto.ExportedChatInvite) {}
   rpc channel_getExportedChatInvites(chat.TL_chat_getExportedChatInvites) returns (chat.Vector_ExportedChatInvite) {}
   rpc channel_getAdminsWithInvites(chat.TL_chat_getAdminsWithInvites) returns (chat.Vector_ChatAdminWithInvites) {}
+  rpc channel_getChatInviteImporters(chat.TL_chat_getChatInviteImporters) returns (chat.Vector_ChatInviteImporter) {}
 }

@@ -35,6 +35,7 @@ type ChannelClient interface {
 	ChannelExportChatInvite(ctx context.Context, in *channelpb.TLChannelExportChatInvite) (*mtproto.ExportedChatInvite, error)
 	ChannelGetExportedChatInvites(ctx context.Context, in *chatpb.TLChatGetExportedChatInvites) (*chatpb.Vector_ExportedChatInvite, error)
 	ChannelGetAdminsWithInvites(ctx context.Context, in *chatpb.TLChatGetAdminsWithInvites) (*chatpb.Vector_ChatAdminWithInvites, error)
+	ChannelGetChatInviteImporters(ctx context.Context, in *chatpb.TLChatGetChatInviteImporters) (*chatpb.Vector_ChatInviteImporter, error)
 }
 
 type defaultChannelClient struct {
@@ -138,4 +139,8 @@ func (m *defaultChannelClient) ChannelGetExportedChatInvites(ctx context.Context
 
 func (m *defaultChannelClient) ChannelGetAdminsWithInvites(ctx context.Context, in *chatpb.TLChatGetAdminsWithInvites) (*chatpb.Vector_ChatAdminWithInvites, error) {
 	return channelpb.NewRPCChannelClient(m.cli.Conn()).ChannelGetAdminsWithInvites(m.withMetadata(ctx), in)
+}
+
+func (m *defaultChannelClient) ChannelGetChatInviteImporters(ctx context.Context, in *chatpb.TLChatGetChatInviteImporters) (*chatpb.Vector_ChatInviteImporter, error) {
+	return channelpb.NewRPCChannelClient(m.cli.Conn()).ChannelGetChatInviteImporters(m.withMetadata(ctx), in)
 }

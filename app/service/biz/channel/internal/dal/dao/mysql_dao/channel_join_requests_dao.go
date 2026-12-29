@@ -1,10 +1,12 @@
 package mysql_dao
 
 import (
+	"context"
 	"errors"
 
 	"github.com/teamgram/marmota/pkg/stores/sqlx"
 	"github.com/teamgram/teamgram-server/app/service/biz/channel/internal/dal/dataobject"
+	"github.com/zeromicro/go-zero/core/logx"
 )
 
 type ChannelJoinRequestsDAO struct {
@@ -44,4 +46,19 @@ func (dao *ChannelJoinRequestsDAO) ResetPendingTx(tx *sqlx.Tx, id, inviteId, now
 		return 0, err
 	}
 	return r.RowsAffected()
+}
+
+func (dao *ChannelJoinRequestsDAO) SelectPendingByChannel(ctx context.Context, channelId, inviteId int64) (rList []dataobject.ChannelJoinRequestsDO, err error) {
+	query := "select id, channel_id, user_id, invite_id, state, date2 from channel_join_requests where channel_id = ? and state = 0"
+	args := []interface{}{channelId}
+	if inviteId > 0 {
+		query += " and invite_id = ?"
+		args = append(args, inviteId)
+	}
+	query += " order by date2 desc, id desc"
+	if err = dao.db.QueryRowsPartial(ctx, &rList, query, args...); err != nil {
+		logx.WithContext(ctx).Errorf("queryx in ChannelJoinRequestsDAO.SelectPendingByChannel(%d, %d), error: %v", channelId, inviteId, err)
+		return nil, err
+	}
+	return rList, nil
 }

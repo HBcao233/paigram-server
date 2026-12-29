@@ -118,3 +118,8 @@ func (s *Service) ChannelGetAdminsWithInvites(ctx context.Context, request *chat
 	c := core.New(ctx, s.svcCtx)
 	return c.ChannelGetAdminsWithInvites(request)
 }
+
+func (s *Service) ChannelGetChatInviteImporters(ctx context.Context, request *chatpb.TLChatGetChatInviteImporters) (*chatpb.Vector_ChatInviteImporter, error) {
+	c := core.New(ctx, s.svcCtx)
+	return c.ChannelGetChatInviteImporters(request)
+}
