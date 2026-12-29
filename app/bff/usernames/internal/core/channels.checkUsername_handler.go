@@ -20,13 +20,40 @@ package core
 
 import (
 	"github.com/teamgram/proto/mtproto"
+	"github.com/teamgram/teamgram-server/app/service/biz/user/user"
 )
 
 // ChannelsCheckUsername
 // channels.checkUsername#10e6bd2c channel:InputChannel username:string = Bool;
 func (c *UsernamesCore) ChannelsCheckUsername(in *mtproto.TLChannelsCheckUsername) (*mtproto.Bool, error) {
-	// TODO: not impl
-	c.Logger.Errorf("channels.checkUsername is not impl.")
+	username := in.GetUsername()
+	// CheckUsernameInvalid returns true when the username format is valid.
+	if !user.CheckUsernameInvalid(username) {
+		err := mtproto.ErrUsernameInvalid
+		c.Logger.Errorf("channels.checkUsername - invalid username %q: %v", username, err)
+		return nil, err
+	}
 
-	return nil, mtproto.ErrMethodNotImpl
+	var channelId int64
+	if channel := in.GetChannel(); channel != nil &&
+		channel.GetPredicateName() != mtproto.Predicate_inputChannelEmpty {
+		channelId = channel.GetChannelId()
+	}
+
+	existed, err := c.svcCtx.Dao.UserClient.UserCheckChannelUsername(c.ctx, &user.TLUserCheckChannelUsername{
+		ChannelId: channelId,
+		Username:  username,
+	})
+	if err != nil {
+		c.Logger.Errorf("channels.checkUsername - UserCheckChannelUsername error: %v", err)
+		return nil, err
+	}
+
+	switch existed.GetPredicateName() {
+	case user.Predicate_usernameExistedNotMe:
+		c.Logger.Errorf("channels.checkUsername - exists username: %s", username)
+		return mtproto.BoolFalse, nil
+	default:
+		return mtproto.BoolTrue, nil
+	}
 }
