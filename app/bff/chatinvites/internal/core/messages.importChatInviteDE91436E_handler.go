@@ -68,6 +68,7 @@ func (c *ChatInvitesCore) MessagesImportChatInviteDE91436E(in *mtproto.TLMessage
 	})
 	if err != nil {
 		if isMigratedToChannelError(err) {
+			c.Logger.Debugf("messages.importChatInvite - migrated to channel, fallback hash: %s", in.Hash)
 			updates, err2 := c.importChannelInvite(in.Hash)
 			if err2 != nil {
 				return nil, err2

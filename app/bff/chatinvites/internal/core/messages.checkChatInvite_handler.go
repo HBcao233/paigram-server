@@ -70,6 +70,7 @@ func (c *ChatInvitesCore) MessagesCheckChatInvite(in *mtproto.TLMessagesCheckCha
 	if err != nil {
 		if isMigratedToChannelError(err) {
 			// 旧群已升级为超级群，旧邀请链接已迁移到 channel_invites，按频道邀请继续处理。
+			c.Logger.Debugf("messages.checkChatInvite - migrated to channel, fallback hash: %s", in.Hash)
 			rValue, err2 := c.svcCtx.Dao.ChannelClient.ChannelCheckChatInvite(c.ctx, &channelpb.TLChannelCheckChatInvite{
 				SelfId: c.MD.UserId,
 				Hash:   in.Hash,
@@ -77,6 +78,7 @@ func (c *ChatInvitesCore) MessagesCheckChatInvite(in *mtproto.TLMessagesCheckCha
 			if err2 == nil {
 				return rValue, nil
 			}
+			c.Logger.Errorf("messages.checkChatInvite - channel fallback error: %v (chat error: %v)", err2, err)
 			err = err2
 		}
 		c.Logger.Errorf("messages.checkChatInvite - error: %v", err)
