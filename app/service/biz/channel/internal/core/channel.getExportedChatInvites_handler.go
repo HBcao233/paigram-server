@@ -28,6 +28,9 @@ func (c *ChannelCore) ChannelGetExportedChatInvites(in *chatpb.TLChatGetExported
 	if !m.CanInvite(in.AdminId) {
 		return nil, mtproto.ErrChatAdminRequired
 	}
+	if err = c.ensureMigratedChatInvites(in.ChatId, m.MigratedFromChatId()); err != nil {
+		c.Logger.Errorf("channel.getExportedChatInvites - ensureMigratedChatInvites error: %v", err)
+	}
 
 	doList, err := c.svcCtx.Dao.ChannelInvitesDAO.SelectListByAdminId(c.ctx, in.ChatId, in.AdminId)
 	if err != nil {

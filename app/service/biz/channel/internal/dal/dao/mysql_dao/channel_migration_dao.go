@@ -2,6 +2,7 @@ package mysql_dao
 
 import (
 	"context"
+	"errors"
 	"strconv"
 
 	"github.com/teamgram/marmota/pkg/stores/sqlx"
@@ -53,6 +54,22 @@ func (dao *ChannelMigrationDAO) SelectChatInvites(ctx context.Context, chatId in
 		return nil, err
 	}
 	return rList, nil
+}
+
+func (dao *ChannelMigrationDAO) SelectChatInviteChannelByLink(ctx context.Context, link string) (chatId, channelId int64, err error) {
+	type row struct {
+		ChatId    int64 `db:"chat_id"`
+		ChannelId int64 `db:"channel_id"`
+	}
+	r := &row{}
+	query := "select ci.chat_id, coalesce(nullif(ci.migrated_to_id, 0), c.id, 0) as channel_id from chat_invites ci left join channels c on c.migrated_from_chat_id = ci.chat_id where ci.link = ? limit 1"
+	if err = dao.db.QueryRowPartial(ctx, r, query, link); err != nil {
+		if errors.Is(err, sqlx.ErrNotFound) {
+			return 0, 0, nil
+		}
+		return 0, 0, err
+	}
+	return r.ChatId, r.ChannelId, nil
 }
 
 func (dao *ChannelMigrationDAO) InsertChannelInviteIgnoreTx(tx *sqlx.Tx, do *dataobject.ChannelInvitesDO) error {

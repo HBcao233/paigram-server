@@ -26,6 +26,9 @@ func (c *ChannelCore) ChannelGetAdminsWithInvites(in *chatpb.TLChatGetAdminsWith
 	if !m.CanInvite(in.SelfId) {
 		return nil, mtproto.ErrChatAdminRequired
 	}
+	if err = c.ensureMigratedChatInvites(in.ChatId, m.MigratedFromChatId()); err != nil {
+		c.Logger.Errorf("channel.getAdminsWithInvites - ensureMigratedChatInvites error: %v", err)
+	}
 
 	for _, p := range m.ChannelParticipants {
 		userId := channelpb.ChannelParticipantUserId(p)

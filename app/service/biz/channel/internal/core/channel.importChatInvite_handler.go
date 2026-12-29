@@ -13,7 +13,7 @@ func (c *ChannelCore) ChannelImportChatInvite(in *channelpb.TLChannelImportChatI
 		return nil, mtproto.ErrInputRequestInvalid
 	}
 	hash := channelpb.GetInviteHashByLink(in.Hash)
-	invite, err := c.svcCtx.Dao.ChannelInvitesDAO.SelectByLink(c.ctx, hash)
+	invite, err := c.selectChannelInviteByLink(hash)
 	if err != nil {
 		return nil, err
 	}
