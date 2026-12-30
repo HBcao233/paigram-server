@@ -34,6 +34,7 @@ import (
 	dialogs_helper "github.com/teamgram/teamgram-server/app/bff/dialogs"
 	drafts_helper "github.com/teamgram/teamgram-server/app/bff/drafts"
 	files_helper "github.com/teamgram/teamgram-server/app/bff/files"
+	langpack_helper "github.com/teamgram/teamgram-server/app/bff/langpack"
 	messages_helper "github.com/teamgram/teamgram-server/app/bff/messages"
 	miscellaneous_helper "github.com/teamgram/teamgram-server/app/bff/miscellaneous"
 	notification_helper "github.com/teamgram/teamgram-server/app/bff/notification"
@@ -108,6 +109,13 @@ func (s *Server) Initialize() error {
 		mtproto.RegisterRPCMiscellaneousServer(
 			grpcServer,
 			miscellaneous_helper.New(miscellaneous_helper.Config{
+				RpcServerConf: c.RpcServerConf,
+			}))
+
+		// langpack_helper
+		mtproto.RegisterRPCLangpackServer(
+			grpcServer,
+			langpack_helper.New(langpack_helper.Config{
 				RpcServerConf: c.RpcServerConf,
 			}))
 
