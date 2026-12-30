@@ -25,7 +25,8 @@ import (
 // LangpackGetStrings
 // langpack.getStrings#efea3803 lang_pack:string lang_code:string keys:Vector<string> = Vector<LangPackString>;
 func (c *LangpackCore) LangpackGetStrings(in *mtproto.TLLangpackGetStrings) (*mtproto.Vector_LangPackString, error) {
-	return &mtproto.Vector_LangPackString{
-		Datas: []*mtproto.LangPackString{},
-	}, nil
+	// TODO: not impl
+	c.Logger.Errorf("langpack.getStrings is not impl.")
+
+	return nil, mtproto.ErrMethodNotImpl
 }

@@ -70,7 +70,7 @@ func (d *Dao) GetLangPackPack(ctx context.Context, langPack, langCode string) (*
 		query = "select " + langPackPackColumns + " from langpack_packs where lang_pack = ? and lang_code = ? limit 1"
 	)
 
-	err := d.QueryRowPartial(ctx, do, query, langPack, langCode)
+	err := d.q().QueryRowPartial(ctx, do, query, langPack, langCode)
 	if err != nil {
 		if errors.Is(err, sqlx.ErrNotFound) {
 			return nil, nil
@@ -87,7 +87,7 @@ func (d *Dao) GetLangPackLanguages(ctx context.Context, langPack string) ([]Lang
 		query = "select " + langPackPackColumns + " from langpack_packs where lang_pack = ? order by id asc"
 	)
 
-	err := d.QueryRowsPartial(ctx, &rows, query, langPack)
+	err := d.q().QueryRowsPartial(ctx, &rows, query, langPack)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +101,7 @@ func (d *Dao) GetLangPackStrings(ctx context.Context, langPack, langCode string)
 		query = "select lang_pack, lang_code, string_key, string_type, value, zero_value, one_value, two_value, few_value, many_value, other_value from langpack_strings where lang_pack = ? and lang_code = ? order by id asc"
 	)
 
-	err := d.QueryRowsPartial(ctx, &rows, query, langPack, langCode)
+	err := d.q().QueryRowsPartial(ctx, &rows, query, langPack, langCode)
 	if err != nil {
 		return nil, err
 	}

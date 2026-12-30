@@ -19,16 +19,33 @@
 package dao
 
 import (
+	"context"
+
 	"github.com/teamgram/marmota/pkg/stores/sqlx"
 	"github.com/teamgram/teamgram-server/app/bff/langpack/internal/config"
 )
 
+type partialQuerier interface {
+	QueryRowPartial(ctx context.Context, v interface{}, query string, args ...interface{}) error
+	QueryRowsPartial(ctx context.Context, v interface{}, query string, args ...interface{}) error
+}
+
 type Dao struct {
 	*sqlx.DB
+	querier partialQuerier
 }
 
 func New(c config.Config) *Dao {
+	db := sqlx.NewMySQL(&c.Mysql)
 	return &Dao{
-		DB: sqlx.NewMySQL(&c.Mysql),
+		DB:      db,
+		querier: db,
 	}
+}
+
+func (d *Dao) q() partialQuerier {
+	if d.querier != nil {
+		return d.querier
+	}
+	return d.DB
 }

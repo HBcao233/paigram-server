@@ -117,6 +117,7 @@ func (s *Server) Initialize() error {
 			grpcServer,
 			langpack_helper.New(langpack_helper.Config{
 				RpcServerConf: c.RpcServerConf,
+				Mysql:         c.Mysql,
 			}))
 
 		// authorization_helper

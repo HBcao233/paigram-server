@@ -25,10 +25,8 @@ import (
 // LangpackGetDifference
 // langpack.getDifference#cd984aa7 from_version:int lang_code:string = LangPackDifference;
 func (c *LangpackCore) LangpackGetDifference(in *mtproto.TLLangpackGetDifference) (*mtproto.LangPackDifference, error) {
-	return mtproto.MakeTLLangPackDifference(&mtproto.LangPackDifference{
-		LangCode:    in.GetLangCode(),
-		FromVersion: in.GetFromVersion(),
-		Version:     in.GetFromVersion(),
-		Strings:     []*mtproto.LangPackString{},
-	}).To_LangPackDifference(), nil
+	// TODO: not impl
+	c.Logger.Errorf("langpack.getDifference is not impl.")
+
+	return nil, mtproto.ErrMethodNotImpl
 }

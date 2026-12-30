@@ -20,7 +20,10 @@ package core
 
 import (
 	"github.com/teamgram/proto/mtproto"
+	"google.golang.org/grpc/status"
 )
+
+var ErrLangCodeInvalid = status.Error(mtproto.ErrBadRequest, "LANG_CODE_INVALID")
 
 // LangpackGetLanguage
 // langpack.getLanguage#6a596502 lang_pack:string lang_code:string = LangPackLanguage;
@@ -33,5 +36,6 @@ func (c *LangpackCore) LangpackGetLanguage(in *mtproto.TLLangpackGetLanguage) (*
 		return buildLangPackLanguage(*row), nil
 	}
 
-	return mtproto.MakeTLLangPackLanguage(&mtproto.LangPackLanguage{}).To_LangPackLanguage(), nil
+	c.Logger.Errorf("langpack.getLanguage - language pack not found: lang_pack=%s, lang_code=%s", in.GetLangPack(), in.GetLangCode())
+	return nil, ErrLangCodeInvalid
 }
