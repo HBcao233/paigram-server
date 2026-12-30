@@ -1,0 +1,71 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - master
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: 'go.mod' # Automatically reads the Go version from go.mod
+
+      - name: Build idgen
+        run: go build -C ./app/service/idgen/cmd/idgen -o teamgramd/bin/idgen
+
+      - name: Build status
+        run: go build -C ./app/service/status/cmd/status -o teamgramd/bin/status
+
+      - name: Build dfs
+        run: go build -C ./app/service/dfs/cmd/dfs -o teamgramd/bin/dfs
+
+      - name: Build media
+        run: go build -C ./app/service/media/cmd/media -o teamgramd/bin/media
+
+      - name: Build authsession
+        run: go build -C ./app/service/authsession/cmd/authsession -o teamgramd/bin/authsession
+
+      - name: Build biz
+        run: go build -C ./app/service/biz/biz/cmd/biz -o teamgramd/bin/biz
+
+      - name: Build channel
+        run: go build -C ./app/service/biz/channel/cmd/channel -o teamgramd/bin/channel
+
+      - name: Build msg
+        run: go build -C ./app/messenger/msg/cmd/msg -o teamgramd/bin/msg
+
+      - name: Build sync
+        run: go build -C ./app/messenger/sync/cmd/sync -o teamgramd/bin/sync
+
+      - name: Build bff
+        run: go build -C ./app/bff/bff/cmd/bff -o teamgramd/bin/bff
+
+      - name: Build session
+        run: go build -C ./app/interface/session/cmd/session -o teamgramd/bin/session
+
+      - name: Build gnetway
+        run: go build -C ./app/interface/gnetway/cmd/gnetway -o teamgramd/bin/gnetway
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paigram-server
+          path: |
+            teamgramd/bin/idgen
+            teamgramd/bin/status
+            teamgramd/bin/dfs
+            teamgramd/bin/media
+            teamgramd/bin/authsession
+            teamgramd/bin/biz
+            teamgramd/bin/channel
+            teamgramd/bin/msg
+            teamgramd/bin/sync
+            teamgramd/bin/bff
+            teamgramd/bin/session
+            teamgramd/bin/gnetway
