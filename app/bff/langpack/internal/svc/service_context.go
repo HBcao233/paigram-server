@@ -1,4 +1,4 @@
-// Copyright 2022 Teamgram Authors
+// Copyright 2026 Paigram Authors
 //  All rights reserved.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -13,21 +13,24 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-// Author: teamgramio (teamgram.io@gmail.com)
+// Author: HBcao (hbcaoqaq@outlook.com)
 //
 
 package svc
 
 import (
 	"github.com/teamgram/teamgram-server/app/bff/langpack/internal/config"
+	"github.com/teamgram/teamgram-server/app/bff/langpack/internal/dao"
 )
 
 type ServiceContext struct {
 	Config config.Config
+	*dao.Dao
 }
 
 func NewServiceContext(c config.Config) *ServiceContext {
 	return &ServiceContext{
 		Config: c,
+		Dao:    dao.New(c),
 	}
 }
