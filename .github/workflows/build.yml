@@ -18,42 +18,42 @@ jobs:
           go-version-file: 'go.mod' # Automatically reads the Go version from go.mod
 
       - name: Build idgen
-        run: go build -C ./app/service/idgen/cmd/idgen -o teamgramd/bin/idgen
+        run: go build -o teamgramd/bin/idgen ./app/service/idgen/cmd/idgen
 
       - name: Build status
-        run: go build -C ./app/service/status/cmd/status -o teamgramd/bin/status
+        run: go build -o teamgramd/bin/status ./app/service/status/cmd/status
 
       - name: Build dfs
-        run: go build -C ./app/service/dfs/cmd/dfs -o teamgramd/bin/dfs
+        run: go build -o teamgramd/bin/dfs ./app/service/dfs/cmd/dfs
 
       - name: Build media
-        run: go build -C ./app/service/media/cmd/media -o teamgramd/bin/media
+        run: go build -o teamgramd/bin/media ./app/service/media/cmd/media
 
       - name: Build authsession
-        run: go build -C ./app/service/authsession/cmd/authsession -o teamgramd/bin/authsession
+        run: go build -o teamgramd/bin/authsession ./app/service/authsession/cmd/authsession
 
       - name: Build biz
-        run: go build -C ./app/service/biz/biz/cmd/biz -o teamgramd/bin/biz
+        run: go build -o teamgramd/bin/biz ./app/service/biz/biz/cmd/biz
 
       - name: Build channel
-        run: go build -C ./app/service/biz/channel/cmd/channel -o teamgramd/bin/channel
+        run: go build -o teamgramd/bin/channel ./app/service/biz/channel/cmd/channel
 
       - name: Build msg
-        run: go build -C ./app/messenger/msg/cmd/msg -o teamgramd/bin/msg
+        run: go build -o teamgramd/bin/msg ./app/messenger/msg/cmd/msg
 
       - name: Build sync
-        run: go build -C ./app/messenger/sync/cmd/sync -o teamgramd/bin/sync
+        run: go build -o teamgramd/bin/sync ./app/messenger/sync/cmd/sync
 
       - name: Build bff
-        run: go build -C ./app/bff/bff/cmd/bff -o teamgramd/bin/bff
+        run: go build -o teamgramd/bin/bff ./app/bff/bff/cmd/bff
 
       - name: Build session
-        run: go build -C ./app/interface/session/cmd/session -o teamgramd/bin/session
+        run: go build -o teamgramd/bin/session ./app/interface/session/cmd/session
 
       - name: Build gnetway
-        run: go build -C ./app/interface/gnetway/cmd/gnetway -o teamgramd/bin/gnetway
+        run: go build -o teamgramd/bin/gnetway ./app/interface/gnetway/cmd/gnetway
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: paigram-server
           path: |
