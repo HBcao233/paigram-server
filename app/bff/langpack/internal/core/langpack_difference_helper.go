@@ -1,6 +1,8 @@
 package core
 
 import (
+	"database/sql"
+
 	"github.com/teamgram/proto/mtproto"
 	"github.com/teamgram/teamgram-server/app/bff/langpack/internal/dao"
 	"google.golang.org/protobuf/types/known/wrapperspb"
@@ -40,9 +42,9 @@ func buildLangPackDifference(langCode string, version int32, rows []dao.LangPack
 	}).To_LangPackDifference()
 }
 
-func optionalLangPackString(v string) *wrapperspb.StringValue {
-	if v == "" {
+func optionalLangPackString(v sql.NullString) *wrapperspb.StringValue {
+	if !v.Valid {
 		return nil
 	}
-	return wrapperspb.String(v)
+	return wrapperspb.String(v.String)
 }

@@ -20,6 +20,7 @@ package dao
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 
 	"github.com/teamgram/marmota/pkg/stores/sqlx"
@@ -29,32 +30,44 @@ const (
 	LangPackStringTypeString     int32 = 0
 	LangPackStringTypePluralized int32 = 1
 	LangPackStringTypeDeleted    int32 = 2
+
+	langPackPackColumns = "lang_pack, lang_code, official, rtl, beta, name, native_name, base_lang_code, plural_code, strings_count, translated_count, translations_url, version"
 )
 
 type LangPackPackDO struct {
-	LangPack string `db:"lang_pack"`
-	LangCode string `db:"lang_code"`
-	Version  int32  `db:"version"`
+	LangPack        string `db:"lang_pack"`
+	LangCode        string `db:"lang_code"`
+	Official        bool   `db:"official"`
+	Rtl             bool   `db:"rtl"`
+	Beta            bool   `db:"beta"`
+	Name            string `db:"name"`
+	NativeName      string `db:"native_name"`
+	BaseLangCode    string `db:"base_lang_code"`
+	PluralCode      string `db:"plural_code"`
+	StringsCount    int32  `db:"strings_count"`
+	TranslatedCount int32  `db:"translated_count"`
+	TranslationsUrl string `db:"translations_url"`
+	Version         int32  `db:"version"`
 }
 
 type LangPackStringDO struct {
-	LangPack   string `db:"lang_pack"`
-	LangCode   string `db:"lang_code"`
-	StringKey  string `db:"string_key"`
-	StringType int32  `db:"string_type"`
-	Value      string `db:"value"`
-	ZeroValue  string `db:"zero_value"`
-	OneValue   string `db:"one_value"`
-	TwoValue   string `db:"two_value"`
-	FewValue   string `db:"few_value"`
-	ManyValue  string `db:"many_value"`
-	OtherValue string `db:"other_value"`
+	LangPack   string         `db:"lang_pack"`
+	LangCode   string         `db:"lang_code"`
+	StringKey  string         `db:"string_key"`
+	StringType int32          `db:"string_type"`
+	Value      string         `db:"value"`
+	ZeroValue  sql.NullString `db:"zero_value"`
+	OneValue   sql.NullString `db:"one_value"`
+	TwoValue   sql.NullString `db:"two_value"`
+	FewValue   sql.NullString `db:"few_value"`
+	ManyValue  sql.NullString `db:"many_value"`
+	OtherValue string         `db:"other_value"`
 }
 
 func (d *Dao) GetLangPackPack(ctx context.Context, langPack, langCode string) (*LangPackPackDO, error) {
 	var (
 		do    = &LangPackPackDO{}
-		query = "select lang_pack, lang_code, version from langpack_packs where lang_pack = ? and lang_code = ? limit 1"
+		query = "select " + langPackPackColumns + " from langpack_packs where lang_pack = ? and lang_code = ? limit 1"
 	)
 
 	err := d.QueryRowPartial(ctx, do, query, langPack, langCode)
@@ -66,6 +79,20 @@ func (d *Dao) GetLangPackPack(ctx context.Context, langPack, langCode string) (*
 	}
 
 	return do, nil
+}
+
+func (d *Dao) GetLangPackLanguages(ctx context.Context, langPack string) ([]LangPackPackDO, error) {
+	var (
+		rows  []LangPackPackDO
+		query = "select " + langPackPackColumns + " from langpack_packs where lang_pack = ? order by id asc"
+	)
+
+	err := d.QueryRowsPartial(ctx, &rows, query, langPack)
+	if err != nil {
+		return nil, err
+	}
+
+	return rows, nil
 }
 
 func (d *Dao) GetLangPackStrings(ctx context.Context, langPack, langCode string) ([]LangPackStringDO, error) {

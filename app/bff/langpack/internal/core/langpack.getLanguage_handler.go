@@ -25,10 +25,12 @@ import (
 // LangpackGetLanguage
 // langpack.getLanguage#6a596502 lang_pack:string lang_code:string = LangPackLanguage;
 func (c *LangpackCore) LangpackGetLanguage(in *mtproto.TLLangpackGetLanguage) (*mtproto.LangPackLanguage, error) {
-	for _, language := range getAndroidLangPackLanguages(in.GetLangPack()) {
-		if language.GetLangCode() == in.GetLangCode() {
-			return language, nil
-		}
+	row, err := c.svcCtx.GetLangPackPack(c.ctx, in.GetLangPack(), in.GetLangCode())
+	if err != nil {
+		return nil, err
+	}
+	if row != nil {
+		return buildLangPackLanguage(*row), nil
 	}
 
 	return mtproto.MakeTLLangPackLanguage(&mtproto.LangPackLanguage{}).To_LangPackLanguage(), nil

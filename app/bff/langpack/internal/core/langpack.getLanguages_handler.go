@@ -25,7 +25,17 @@ import (
 // LangpackGetLanguages
 // langpack.getLanguages#800fd57d lang_pack:string = Vector<LangPackLanguage>;
 func (c *LangpackCore) LangpackGetLanguages(in *mtproto.TLLangpackGetLanguages) (*mtproto.Vector_LangPackLanguage, error) {
+	rows, err := c.svcCtx.GetLangPackLanguages(c.ctx, in.GetLangPack())
+	if err != nil {
+		return nil, err
+	}
+
+	languages := make([]*mtproto.LangPackLanguage, 0, len(rows))
+	for _, row := range rows {
+		languages = append(languages, buildLangPackLanguage(row))
+	}
+
 	return &mtproto.Vector_LangPackLanguage{
-		Datas: getAndroidLangPackLanguages(in.GetLangPack()),
+		Datas: languages,
 	}, nil
 }
