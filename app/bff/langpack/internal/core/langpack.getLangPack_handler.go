@@ -25,12 +25,17 @@ import (
 // LangpackGetLangPack
 // langpack.getLangPack#f2e4e14b lang_pack:string lang_code:string = LangPackDifference;
 func (c *LangpackCore) LangpackGetLangPack(in *mtproto.TLLangpackGetLangPack) (*mtproto.LangPackDifference, error) {
-	pack, err := c.getLangPackPackOrError(in.GetLangPack(), in.GetLangCode())
+	langPack := in.GetLangPack()
+	if langPack == "" {
+		langPack = "android"
+	}
+
+	pack, err := c.getLangPackPackOrError(langPack, in.GetLangCode())
 	if err != nil {
 		return nil, err
 	}
 
-	rows, err := c.svcCtx.GetLangPackStrings(c.ctx, in.GetLangPack(), in.GetLangCode())
+	rows, err := c.svcCtx.GetLangPackStrings(c.ctx, langPack, in.GetLangCode())
 	if err != nil {
 		return nil, err
 	}
