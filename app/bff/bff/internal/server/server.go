@@ -250,6 +250,7 @@ func (s *Server) Initialize() error {
 				DialogClient:  c.BizServiceClient,
 				SyncClient:    c.SyncClient,
 				MessageClient: c.BizServiceClient,
+				StatusClient:  c.StatusClient,
 			}, nil))
 
 		// drafts_helper

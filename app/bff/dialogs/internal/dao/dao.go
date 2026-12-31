@@ -29,6 +29,7 @@ import (
 	message_client "github.com/teamgram/teamgram-server/app/service/biz/message/client"
 	updates_client "github.com/teamgram/teamgram-server/app/service/biz/updates/client"
 	user_client "github.com/teamgram/teamgram-server/app/service/biz/user/client"
+	status_client "github.com/teamgram/teamgram-server/app/service/status/client"
 )
 
 type Dao struct {
@@ -39,6 +40,7 @@ type Dao struct {
 	sync_client.SyncClient
 	updates_client.UpdatesClient
 	message_client.MessageClient
+	status_client.StatusClient
 }
 
 func New(c config.Config) *Dao {
@@ -48,7 +50,8 @@ func New(c config.Config) *Dao {
 		UserClient:    user_client.NewUserClient(rpcx.GetCachedRpcClient(c.UserClient)),
 		SyncClient:    sync_client.NewSyncMqClient(kafka.MustKafkaProducer(c.SyncClient)),
 		MessageClient: message_client.NewMessageClient(rpcx.GetCachedRpcClient(c.MessageClient)),
-		ChatClient:     chat_client.NewChatClient(rpcx.GetCachedRpcClient(c.ChatClient)),
-		ChannelClient:  channel_client.NewChannelClient(rpcx.GetCachedRpcClient(c.ChannelClient)),
+		ChatClient:    chat_client.NewChatClient(rpcx.GetCachedRpcClient(c.ChatClient)),
+		ChannelClient: channel_client.NewChannelClient(rpcx.GetCachedRpcClient(c.ChannelClient)),
+		StatusClient:  status_client.NewStatusClient(rpcx.GetCachedRpcClient(c.StatusClient)),
 	}
 }
