@@ -23,7 +23,7 @@ import (
 )
 
 // LangpackGetDifference
-// langpack.getDifference#cd984aa7 from_version:int lang_code:string = LangPackDifference;
+// langpack.getDifference#cd984aa7 lang_pack:string lang_code:string from_version:int = LangPackDifference;
 func (c *LangpackCore) LangpackGetDifference(in *mtproto.TLLangpackGetDifference) (*mtproto.LangPackDifference, error) {
 	var (
 		langPack    = in.GetLangPack()
@@ -31,12 +31,9 @@ func (c *LangpackCore) LangpackGetDifference(in *mtproto.TLLangpackGetDifference
 		fromVersion = in.GetFromVersion()
 	)
 
-	pack, err := c.svcCtx.GetLangPackPack(c.ctx, langPack, langCode)
+	pack, err := c.getLangPackPackOrError(langPack, langCode)
 	if err != nil {
 		return nil, err
-	}
-	if pack == nil {
-		return buildLangPackDifferenceFromVersion(langCode, fromVersion, 0, nil), nil
 	}
 
 	if fromVersion >= pack.Version {

@@ -65,6 +65,27 @@ type LangPackStringDO struct {
 	OtherValue string         `db:"other_value"`
 }
 
+type langPackExistsDO struct {
+	LangPack string `db:"lang_pack"`
+}
+
+func (d *Dao) HasLangPack(ctx context.Context, langPack string) (bool, error) {
+	var (
+		do    langPackExistsDO
+		query = "select lang_pack from langpack_packs where lang_pack = ? limit 1"
+	)
+
+	err := d.q().QueryRowPartial(ctx, &do, query, langPack)
+	if err != nil {
+		if errors.Is(err, sqlx.ErrNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+
+	return true, nil
+}
+
 func (d *Dao) GetLangPackPack(ctx context.Context, langPack, langCode string) (*LangPackPackDO, error) {
 	var (
 		do    = &LangPackPackDO{}

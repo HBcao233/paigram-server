@@ -35,6 +35,65 @@ func (f *fakeQuerier) QueryRowsPartial(ctx context.Context, v interface{}, query
 	return nil
 }
 
+func TestHasLangPack(t *testing.T) {
+	q := &fakeQuerier{
+		rowFn: func(ctx context.Context, v interface{}, query string, args ...interface{}) error {
+			return nil
+		},
+	}
+	d := &Dao{querier: q}
+
+	exists, err := d.HasLangPack(context.Background(), "android")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !exists {
+		t.Fatal("expected pack to exist")
+	}
+	wantQuery := "select lang_pack from langpack_packs where lang_pack = ? limit 1"
+	if q.lastQuery != wantQuery {
+		t.Fatalf("unexpected query:\n got: %s\nwant: %s", q.lastQuery, wantQuery)
+	}
+	if len(q.lastArgs) != 1 || q.lastArgs[0] != "android" {
+		t.Fatalf("unexpected args: %#v", q.lastArgs)
+	}
+}
+
+func TestHasLangPackNotFound(t *testing.T) {
+	q := &fakeQuerier{
+		rowFn: func(ctx context.Context, v interface{}, query string, args ...interface{}) error {
+			return sqlx.ErrNotFound
+		},
+	}
+	d := &Dao{querier: q}
+
+	exists, err := d.HasLangPack(context.Background(), "android")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if exists {
+		t.Fatal("expected pack not to exist")
+	}
+}
+
+func TestHasLangPackError(t *testing.T) {
+	wantErr := errors.New("db error")
+	q := &fakeQuerier{
+		rowFn: func(ctx context.Context, v interface{}, query string, args ...interface{}) error {
+			return wantErr
+		},
+	}
+	d := &Dao{querier: q}
+
+	exists, err := d.HasLangPack(context.Background(), "android")
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("expected error %v, got %v", wantErr, err)
+	}
+	if exists {
+		t.Fatal("expected pack not to exist on error")
+	}
+}
+
 func TestGetLangPackPack(t *testing.T) {
 	q := &fakeQuerier{
 		rowFn: func(ctx context.Context, v interface{}, query string, args ...interface{}) error {

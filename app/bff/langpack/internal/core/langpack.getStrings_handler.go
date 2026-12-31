@@ -20,12 +20,26 @@ package core
 
 import (
 	"github.com/teamgram/proto/mtproto"
+	"google.golang.org/grpc/status"
 )
+
+const maxLangPackGetStringsKeys = 1000
+
+var ErrKeysTooMuch = status.Error(mtproto.ErrBadRequest, "KEYS_TOO_MUCH")
 
 // LangpackGetStrings
 // langpack.getStrings#efea3803 lang_pack:string lang_code:string keys:Vector<string> = Vector<LangPackString>;
 func (c *LangpackCore) LangpackGetStrings(in *mtproto.TLLangpackGetStrings) (*mtproto.Vector_LangPackString, error) {
-	rows, err := c.svcCtx.GetLangPackStringsByKeys(c.ctx, in.GetLangPack(), in.GetLangCode(), in.GetKeys())
+	keys := in.GetKeys()
+	if len(keys) > maxLangPackGetStringsKeys {
+		return nil, ErrKeysTooMuch
+	}
+
+	if _, err := c.getLangPackPackOrError(in.GetLangPack(), in.GetLangCode()); err != nil {
+		return nil, err
+	}
+
+	rows, err := c.svcCtx.GetLangPackStringsByKeys(c.ctx, in.GetLangPack(), in.GetLangCode(), keys)
 	if err != nil {
 		return nil, err
 	}

@@ -30,6 +30,16 @@ func (c *LangpackCore) LangpackGetLanguages(in *mtproto.TLLangpackGetLanguages) 
 		return nil, err
 	}
 
+	if len(rows) == 0 {
+		exists, err := c.svcCtx.HasLangPack(c.ctx, in.GetLangPack())
+		if err != nil {
+			return nil, err
+		}
+		if !exists {
+			return nil, mtproto.ErrLangPackInvalid
+		}
+	}
+
 	languages := make([]*mtproto.LangPackLanguage, 0, len(rows))
 	for _, row := range rows {
 		languages = append(languages, buildLangPackLanguage(row))

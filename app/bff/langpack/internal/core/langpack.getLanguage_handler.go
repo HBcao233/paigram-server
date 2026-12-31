@@ -20,22 +20,15 @@ package core
 
 import (
 	"github.com/teamgram/proto/mtproto"
-	"google.golang.org/grpc/status"
 )
-
-var ErrLangCodeInvalid = status.Error(mtproto.ErrBadRequest, "LANG_CODE_INVALID")
 
 // LangpackGetLanguage
 // langpack.getLanguage#6a596502 lang_pack:string lang_code:string = LangPackLanguage;
 func (c *LangpackCore) LangpackGetLanguage(in *mtproto.TLLangpackGetLanguage) (*mtproto.LangPackLanguage, error) {
-	row, err := c.svcCtx.GetLangPackPack(c.ctx, in.GetLangPack(), in.GetLangCode())
+	row, err := c.getLangPackPackOrError(in.GetLangPack(), in.GetLangCode())
 	if err != nil {
 		return nil, err
 	}
-	if row != nil {
-		return buildLangPackLanguage(*row), nil
-	}
 
-	c.Logger.Errorf("langpack.getLanguage - language pack not found: lang_pack=%s, lang_code=%s", in.GetLangPack(), in.GetLangCode())
-	return nil, ErrLangCodeInvalid
+	return buildLangPackLanguage(*row), nil
 }

@@ -25,14 +25,14 @@ import (
 	"github.com/teamgram/teamgram-server/app/bff/langpack/internal/config"
 )
 
-type partialQuerier interface {
+type PartialQuerier interface {
 	QueryRowPartial(ctx context.Context, v interface{}, query string, args ...interface{}) error
 	QueryRowsPartial(ctx context.Context, v interface{}, query string, args ...interface{}) error
 }
 
 type Dao struct {
 	*sqlx.DB
-	querier partialQuerier
+	querier PartialQuerier
 }
 
 func New(c config.Config) *Dao {
@@ -43,7 +43,11 @@ func New(c config.Config) *Dao {
 	}
 }
 
-func (d *Dao) q() partialQuerier {
+func NewWithQuerier(q PartialQuerier) *Dao {
+	return &Dao{querier: q}
+}
+
+func (d *Dao) q() PartialQuerier {
 	if d.querier != nil {
 		return d.querier
 	}

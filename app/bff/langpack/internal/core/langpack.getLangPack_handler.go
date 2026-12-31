@@ -25,17 +25,9 @@ import (
 // LangpackGetLangPack
 // langpack.getLangPack#f2e4e14b lang_pack:string lang_code:string = LangPackDifference;
 func (c *LangpackCore) LangpackGetLangPack(in *mtproto.TLLangpackGetLangPack) (*mtproto.LangPackDifference, error) {
-	pack, err := c.svcCtx.GetLangPackPack(c.ctx, in.GetLangPack(), in.GetLangCode())
+	pack, err := c.getLangPackPackOrError(in.GetLangPack(), in.GetLangCode())
 	if err != nil {
 		return nil, err
-	}
-	if pack == nil {
-		return mtproto.MakeTLLangPackDifference(&mtproto.LangPackDifference{
-			LangCode:    in.GetLangCode(),
-			FromVersion: 0,
-			Version:     0,
-			Strings:     []*mtproto.LangPackString{},
-		}).To_LangPackDifference(), nil
 	}
 
 	rows, err := c.svcCtx.GetLangPackStrings(c.ctx, in.GetLangPack(), in.GetLangCode())
