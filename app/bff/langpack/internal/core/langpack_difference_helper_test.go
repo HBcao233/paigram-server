@@ -66,6 +66,28 @@ func TestBuildLangPackDifference(t *testing.T) {
 	}
 }
 
+func TestBuildLangPackDifferenceFromVersion(t *testing.T) {
+	diff := buildLangPackDifferenceFromVersion("zh-hans", 63674536, 63710533, []dao.LangPackStringDO{
+		{
+			StringKey:  "ChangedKey",
+			StringType: dao.LangPackStringTypeString,
+			Value:      "changed value",
+		},
+	})
+	if diff.GetLangCode() != "zh-hans" {
+		t.Fatalf("unexpected lang_code: %q", diff.GetLangCode())
+	}
+	if diff.GetFromVersion() != 63674536 {
+		t.Fatalf("unexpected from_version: %d", diff.GetFromVersion())
+	}
+	if diff.GetVersion() != 63710533 {
+		t.Fatalf("unexpected version: %d", diff.GetVersion())
+	}
+	if len(diff.GetStrings()) != 1 || diff.GetStrings()[0].GetKey() != "ChangedKey" {
+		t.Fatalf("unexpected strings: %+v", diff.GetStrings())
+	}
+}
+
 func TestOptionalLangPackString(t *testing.T) {
 	if got := optionalLangPackString(sql.NullString{}); got != nil {
 		t.Fatalf("expected nil for NULL value, got %v", got)

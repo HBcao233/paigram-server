@@ -9,6 +9,10 @@ import (
 )
 
 func buildLangPackDifference(langCode string, version int32, rows []dao.LangPackStringDO) *mtproto.LangPackDifference {
+	return buildLangPackDifferenceFromVersion(langCode, 0, version, rows)
+}
+
+func buildLangPackDifferenceFromVersion(langCode string, fromVersion, version int32, rows []dao.LangPackStringDO) *mtproto.LangPackDifference {
 	stringsList := make([]*mtproto.LangPackString, 0, len(rows))
 	for _, row := range rows {
 		switch row.StringType {
@@ -36,7 +40,7 @@ func buildLangPackDifference(langCode string, version int32, rows []dao.LangPack
 
 	return mtproto.MakeTLLangPackDifference(&mtproto.LangPackDifference{
 		LangCode:    langCode,
-		FromVersion: 0,
+		FromVersion: fromVersion,
 		Version:     version,
 		Strings:     stringsList,
 	}).To_LangPackDifference()

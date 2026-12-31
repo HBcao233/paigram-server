@@ -225,6 +225,61 @@ func TestGetLangPackStrings(t *testing.T) {
 	}
 }
 
+func TestGetLangPackStringsByVersion(t *testing.T) {
+	q := &fakeQuerier{
+		rowsFn: func(ctx context.Context, v interface{}, query string, args ...interface{}) error {
+			rows, ok := v.(*[]LangPackStringDO)
+			if !ok {
+				t.Fatalf("unexpected dest type: %T", v)
+			}
+			*rows = []LangPackStringDO{
+				{
+					LangPack:   "android",
+					LangCode:   "zh-hans",
+					StringKey:  "ChangedKey",
+					StringType: LangPackStringTypeString,
+					Value:      "changed value",
+				},
+			}
+			return nil
+		},
+	}
+	d := &Dao{querier: q}
+
+	rows, err := d.GetLangPackStringsByVersion(context.Background(), "android", "zh-hans", 63674536)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(rows) != 1 || rows[0].StringKey != "ChangedKey" {
+		t.Fatalf("unexpected rows: %+v", rows)
+	}
+	if len(q.lastArgs) != 3 || q.lastArgs[0] != "android" || q.lastArgs[1] != "zh-hans" || q.lastArgs[2] != int32(63674536) {
+		t.Fatalf("unexpected args: %#v", q.lastArgs)
+	}
+	wantQuery := "select lang_pack, lang_code, string_key, string_type, value, zero_value, one_value, two_value, few_value, many_value, other_value from langpack_strings where lang_pack = ? and lang_code = ? and version > ? order by id asc"
+	if q.lastQuery != wantQuery {
+		t.Fatalf("unexpected query:\n got: %s\nwant: %s", q.lastQuery, wantQuery)
+	}
+}
+
+func TestGetLangPackStringsByVersionError(t *testing.T) {
+	wantErr := errors.New("db error")
+	q := &fakeQuerier{
+		rowsFn: func(ctx context.Context, v interface{}, query string, args ...interface{}) error {
+			return wantErr
+		},
+	}
+	d := &Dao{querier: q}
+
+	rows, err := d.GetLangPackStringsByVersion(context.Background(), "android", "zh-hans", 0)
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("expected error %v, got %v", wantErr, err)
+	}
+	if rows != nil {
+		t.Fatalf("expected nil rows, got %+v", rows)
+	}
+}
+
 func TestGetLangPackStringsError(t *testing.T) {
 	wantErr := errors.New("db error")
 	q := &fakeQuerier{

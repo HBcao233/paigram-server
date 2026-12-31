@@ -34,27 +34,11 @@ CREATE TABLE IF NOT EXISTS `langpack_strings` (
   `few_value` mediumtext COLLATE utf8mb4_unicode_ci NULL,
   `many_value` mediumtext COLLATE utf8mb4_unicode_ci NULL,
   `other_value` mediumtext COLLATE utf8mb4_unicode_ci NOT NULL,
+  `version` int(11) NOT NULL DEFAULT '0',
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_lang_key` (`lang_pack`, `lang_code`, `string_key`),
-  KEY `idx_lang_pack_code` (`lang_pack`, `lang_code`)
+  KEY `idx_lang_pack_code` (`lang_pack`, `lang_code`),
+  KEY `idx_lang_pack_code_version` (`lang_pack`, `lang_code`, `version`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-INSERT INTO `langpack_packs`
-  (`lang_pack`, `lang_code`, `official`, `rtl`, `beta`, `name`, `native_name`, `base_lang_code`, `plural_code`, `strings_count`, `translated_count`, `translations_url`, `version`)
-VALUES
-  ('android', 'en', 1, 0, 0, 'English', 'English', '', 'en', 12404, 12404, 'https://translations.telegram.org/en/', 0),
-  ('android', 'zh-hans', 1, 0, 0, 'Chinese (Simplified)', '简体中文', '', 'zh', 12404, 12382, 'https://translations.telegram.org/zh-hans/', 63674536)
-ON DUPLICATE KEY UPDATE
-  `official` = VALUES(`official`),
-  `rtl` = VALUES(`rtl`),
-  `beta` = VALUES(`beta`),
-  `name` = VALUES(`name`),
-  `native_name` = VALUES(`native_name`),
-  `base_lang_code` = VALUES(`base_lang_code`),
-  `plural_code` = VALUES(`plural_code`),
-  `strings_count` = VALUES(`strings_count`),
-  `translated_count` = VALUES(`translated_count`),
-  `translations_url` = VALUES(`translations_url`),
-  `version` = VALUES(`version`);

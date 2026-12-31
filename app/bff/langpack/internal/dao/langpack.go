@@ -108,3 +108,17 @@ func (d *Dao) GetLangPackStrings(ctx context.Context, langPack, langCode string)
 
 	return rows, nil
 }
+
+func (d *Dao) GetLangPackStringsByVersion(ctx context.Context, langPack, langCode string, fromVersion int32) ([]LangPackStringDO, error) {
+	var (
+		rows  []LangPackStringDO
+		query = "select lang_pack, lang_code, string_key, string_type, value, zero_value, one_value, two_value, few_value, many_value, other_value from langpack_strings where lang_pack = ? and lang_code = ? and version > ? order by id asc"
+	)
+
+	err := d.q().QueryRowsPartial(ctx, &rows, query, langPack, langCode, fromVersion)
+	if err != nil {
+		return nil, err
+	}
+
+	return rows, nil
+}
