@@ -23,7 +23,7 @@ import (
 )
 
 // LangpackGetLanguages
-// langpack.getLanguages#800fd57d lang_pack:string = Vector<LangPackLanguage>;
+// langpack.getLanguages#42c6978f lang_pack:string = Vector<LangPackLanguage>;
 func (c *LangpackCore) LangpackGetLanguages(in *mtproto.TLLangpackGetLanguages) (*mtproto.Vector_LangPackLanguage, error) {
 	rows, err := c.svcCtx.GetLangPackLanguages(c.ctx, in.GetLangPack())
 	if err != nil {

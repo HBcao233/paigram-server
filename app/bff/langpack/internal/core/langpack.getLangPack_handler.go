@@ -23,7 +23,7 @@ import (
 )
 
 // LangpackGetLangPack
-// langpack.getLangPack#f2e4e14b lang_pack:string lang_code:string = LangPackDifference;
+// langpack.getLangPack#f2f2330a lang_pack:string lang_code:string = LangPackDifference;
 func (c *LangpackCore) LangpackGetLangPack(in *mtproto.TLLangpackGetLangPack) (*mtproto.LangPackDifference, error) {
 	langPack := in.GetLangPack()
 	if langPack == "" {

@@ -26,7 +26,7 @@ import (
 )
 
 // LangpackGetLangPack
-// langpack.getLangPack#f2e4e14b lang_pack:string lang_code:string = LangPackDifference;
+// langpack.getLangPack#f2f2330a lang_pack:string lang_code:string = LangPackDifference;
 func (s *Service) LangpackGetLangPack(ctx context.Context, request *mtproto.TLLangpackGetLangPack) (*mtproto.LangPackDifference, error) {
 	c := core.New(ctx, s.svcCtx)
 	c.Logger.Debugf("langpack.getLangPack - metadata: {%s}, request: {%s}", c.MD, request)
@@ -56,7 +56,7 @@ func (s *Service) LangpackGetStrings(ctx context.Context, request *mtproto.TLLan
 }
 
 // LangpackGetDifference
-// langpack.getDifference#cd984aa7 from_version:int lang_code:string = LangPackDifference;
+// langpack.getDifference#cd984aa5 lang_pack:string lang_code:string from_version:int = LangPackDifference;
 func (s *Service) LangpackGetDifference(ctx context.Context, request *mtproto.TLLangpackGetDifference) (*mtproto.LangPackDifference, error) {
 	c := core.New(ctx, s.svcCtx)
 	c.Logger.Debugf("langpack.getDifference - metadata: {%s}, request: {%s}", c.MD, request)
@@ -71,7 +71,7 @@ func (s *Service) LangpackGetDifference(ctx context.Context, request *mtproto.TL
 }
 
 // LangpackGetLanguages
-// langpack.getLanguages#800fd57d lang_pack:string = Vector<LangPackLanguage>;
+// langpack.getLanguages#42c6978f lang_pack:string = Vector<LangPackLanguage>;
 func (s *Service) LangpackGetLanguages(ctx context.Context, request *mtproto.TLLangpackGetLanguages) (*mtproto.Vector_LangPackLanguage, error) {
 	c := core.New(ctx, s.svcCtx)
 	c.Logger.Debugf("langpack.getLanguages - metadata: {%s}, request: {%s}", c.MD, request)
