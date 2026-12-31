@@ -225,6 +225,85 @@ func TestGetLangPackStrings(t *testing.T) {
 	}
 }
 
+func TestGetLangPackStringsByKeys(t *testing.T) {
+	q := &fakeQuerier{
+		rowsFn: func(ctx context.Context, v interface{}, query string, args ...interface{}) error {
+			rows, ok := v.(*[]LangPackStringDO)
+			if !ok {
+				t.Fatalf("unexpected dest type: %T", v)
+			}
+			*rows = []LangPackStringDO{
+				{
+					LangPack:   "android",
+					LangCode:   "zh-hans",
+					StringKey:  "KeyA",
+					StringType: LangPackStringTypeString,
+					Value:      "value a",
+				},
+				{
+					LangPack:   "android",
+					LangCode:   "zh-hans",
+					StringKey:  "KeyB",
+					StringType: LangPackStringTypeString,
+					Value:      "value b",
+				},
+			}
+			return nil
+		},
+	}
+	d := &Dao{querier: q}
+
+	rows, err := d.GetLangPackStringsByKeys(context.Background(), "android", "zh-hans", []string{"KeyA", "KeyB"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(rows) != 2 || rows[0].StringKey != "KeyA" || rows[1].StringKey != "KeyB" {
+		t.Fatalf("unexpected rows: %+v", rows)
+	}
+	if len(q.lastArgs) != 4 || q.lastArgs[0] != "android" || q.lastArgs[1] != "zh-hans" ||
+		q.lastArgs[2] != "KeyA" || q.lastArgs[3] != "KeyB" {
+		t.Fatalf("unexpected args: %#v", q.lastArgs)
+	}
+	wantQuery := "select lang_pack, lang_code, string_key, string_type, value, zero_value, one_value, two_value, few_value, many_value, other_value from langpack_strings where lang_pack = ? and lang_code = ? and string_key in (?,?) order by id asc"
+	if q.lastQuery != wantQuery {
+		t.Fatalf("unexpected query:\n got: %s\nwant: %s", q.lastQuery, wantQuery)
+	}
+}
+
+func TestGetLangPackStringsByKeysEmpty(t *testing.T) {
+	q := &fakeQuerier{}
+	d := &Dao{querier: q}
+
+	rows, err := d.GetLangPackStringsByKeys(context.Background(), "android", "zh-hans", nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(rows) != 0 {
+		t.Fatalf("expected no rows, got %+v", rows)
+	}
+	if q.lastQuery != "" {
+		t.Fatalf("expected no query, got %q", q.lastQuery)
+	}
+}
+
+func TestGetLangPackStringsByKeysError(t *testing.T) {
+	wantErr := errors.New("db error")
+	q := &fakeQuerier{
+		rowsFn: func(ctx context.Context, v interface{}, query string, args ...interface{}) error {
+			return wantErr
+		},
+	}
+	d := &Dao{querier: q}
+
+	rows, err := d.GetLangPackStringsByKeys(context.Background(), "android", "zh-hans", []string{"KeyA"})
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("expected error %v, got %v", wantErr, err)
+	}
+	if rows != nil {
+		t.Fatalf("expected nil rows, got %+v", rows)
+	}
+}
+
 func TestGetLangPackStringsByVersion(t *testing.T) {
 	q := &fakeQuerier{
 		rowsFn: func(ctx context.Context, v interface{}, query string, args ...interface{}) error {

@@ -22,6 +22,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"github.com/teamgram/marmota/pkg/stores/sqlx"
 )
@@ -102,6 +103,32 @@ func (d *Dao) GetLangPackStrings(ctx context.Context, langPack, langCode string)
 	)
 
 	err := d.q().QueryRowsPartial(ctx, &rows, query, langPack, langCode)
+	if err != nil {
+		return nil, err
+	}
+
+	return rows, nil
+}
+
+func (d *Dao) GetLangPackStringsByKeys(ctx context.Context, langPack, langCode string, keys []string) ([]LangPackStringDO, error) {
+	if len(keys) == 0 {
+		return []LangPackStringDO{}, nil
+	}
+
+	placeholders := make([]string, len(keys))
+	args := make([]interface{}, 0, len(keys)+2)
+	args = append(args, langPack, langCode)
+	for i, key := range keys {
+		placeholders[i] = "?"
+		args = append(args, key)
+	}
+
+	var (
+		rows  []LangPackStringDO
+		query = "select lang_pack, lang_code, string_key, string_type, value, zero_value, one_value, two_value, few_value, many_value, other_value from langpack_strings where lang_pack = ? and lang_code = ? and string_key in (" + strings.Join(placeholders, ",") + ") order by id asc"
+	)
+
+	err := d.q().QueryRowsPartial(ctx, &rows, query, args...)
 	if err != nil {
 		return nil, err
 	}

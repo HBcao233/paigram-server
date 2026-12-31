@@ -25,8 +25,12 @@ import (
 // LangpackGetStrings
 // langpack.getStrings#efea3803 lang_pack:string lang_code:string keys:Vector<string> = Vector<LangPackString>;
 func (c *LangpackCore) LangpackGetStrings(in *mtproto.TLLangpackGetStrings) (*mtproto.Vector_LangPackString, error) {
-	// TODO: not impl
-	c.Logger.Errorf("langpack.getStrings is not impl.")
+	rows, err := c.svcCtx.GetLangPackStringsByKeys(c.ctx, in.GetLangPack(), in.GetLangCode(), in.GetKeys())
+	if err != nil {
+		return nil, err
+	}
 
-	return nil, mtproto.ErrMethodNotImpl
+	return &mtproto.Vector_LangPackString{
+		Datas: buildLangPackStrings(rows),
+	}, nil
 }
